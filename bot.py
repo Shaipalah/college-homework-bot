@@ -386,6 +386,7 @@ def send_tomorrow_summary(
         data_changed = True
 
     day_name: str = info["day_name"]
+    week_header: str = info.get("week_header") or ""
     slots = info["slots"]
     subjects_tomorrow: list[str] = info["subjects_tomorrow"]
     replacement_notes: list[str] = info["replacement_notes"]
@@ -400,9 +401,10 @@ def send_tomorrow_summary(
 
     lines: list[str] = [
         f"📅 <b>Завтра: {html.escape(day_name)}, {date_label}</b> (группа {html.escape(group_name)})",
-        "",
-        "<b>Пары:</b>",
     ]
+    if week_header:
+        lines.append(f"<i>{html.escape(week_header)}</i>")
+    lines.extend(["", "<b>Пары:</b>"])
     for slot in slots:
         lines.append(f"  {slot.slot_num}. <code>{html.escape(slot.time_str)}</code> — {html.escape(slot.display)}")
 

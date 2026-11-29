@@ -258,10 +258,12 @@ def extract_subjects_from_lines(lines: list[str]) -> list[str]:
 def parse_xls_schedule(
     xls_bytes: bytes,
     group_name: str = DEFAULT_GROUP,
-) -> tuple[dict[str, list[LessonSlot]], list[str]]:
+) -> tuple[dict[str, list[LessonSlot]], list[str], str]:
     """
     Parse the .xls schedule sheet 'Учебные группы' for the given group.
-    Returns (schedule_by_day, unique_subjects).
+    Returns (schedule_by_day, unique_subjects, week_header).
+    Note: week_header is extracted for informational display only; days are
+    matched by weekday name so Sunday evening runs work with the previous week's .xls.
     """
     df = pd.read_excel(
         io.BytesIO(xls_bytes),
@@ -283,7 +285,22 @@ def parse_xls_schedule(
             break
 
     if group_row is None:
-        return {}, []
+        return {}, [], ""
+
+    week_header = ""
+    for r in range(max(0, group_row - 6), group_row):
+        for c in range(min(df.shape[1], 7)):
+            val = df.iat[r, c]
+            if pd.isna(val):
+                continue
+            text = normalize_space(str(val))
+            if any(k in text.lower() for k in ("учебных занятий", "семестр", "недел")) or re.search(
+                r"\d{2}\.\d{2}\.\d{4}", text
+            ):
+                week_header = text
+                break
+        if week_header:
+            break
 
     days_row = group_row + 1
     day_cols: list[tuple[int, str]] = []
@@ -345,7 +362,7 @@ def parse_xls_schedule(
                 )
             )
 
-    return schedule_by_day, sorted(all_subjects, key=lambda s: s.casefold())
+    return schedule_by_day, sorted(all_subjects, key=lambda s: s.casefold()), week_header
 
 
 def _clean_table_cell(cell: Any) -> str:
@@ -459,12 +476,14 @@ def _text_matches_date(text: str, target_date: date) -> bool:
     d_full = target_date.strftime("%d.%m.%Y")
     d_short = target_date.strftime("%d.%m.%y")
     d_unpadded = f"{target_date.day}.{target_date.month:02d}.{target_date.year}"
+    d_unpadded_short = f"{target_date.day}.{target_date.month:02d}.{str(target_date.year)[2:]}"
     month_word = f"{target_date.day} {RUSSIAN_MONTHS_GENITIVE[target_date.month]}"
     lowered = text.lower()
     return (
         d_full in lowered
         or d_short in lowered
         or d_unpadded in lowered
+        or d_unpadded_short in lowered
         or month_word in lowered
     )
 
@@ -505,10 +524,11 @@ def get_tomorrow_schedule(
     xls_info, pdf_links = fetch_schedule_page()
     schedule_by_day: dict[str, list[LessonSlot]] = {}
     all_subjects: list[str] = []
+    week_header = ""
 
     if xls_info:
         xls_bytes = fetch_bytes(xls_info["url"])
-        schedule_by_day, all_subjects = parse_xls_schedule(xls_bytes, group_name)
+        schedule_by_day, all_subjects, week_header = parse_xls_schedule(xls_bytes, group_name)
 
     day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
     slots_by_num: dict[int, LessonSlot] = {s.slot_num: s for s in slots}
@@ -582,6 +602,7 @@ def get_tomorrow_schedule(
 
     return {
         "day_name": day_name,
+        "week_header": week_header,
         "slots": merged_slots,
         "subjects_tomorrow": subjects_tomorrow,
         "all_subjects": all_subjects,
@@ -596,5 +617,5 @@ def fetch_subjects_only(group_name: str = DEFAULT_GROUP) -> list[str]:
     if not xls_info:
         return []
     xls_bytes = fetch_bytes(xls_info["url"])
-    _, subjects = parse_xls_schedule(xls_bytes, group_name)
+    _, subjects, _ = parse_xls_schedule(xls_bytes, group_name)
     return subjects
