@@ -4,8 +4,8 @@ on:
   schedule:
     # Sync incoming Telegram messages & button presses every 20 minutes
     - cron: "*/20 * * * *"
-    # Daily tomorrow summary at 18:45 MSK/Rostov-on-Don (15:45 UTC), Mon-Sat
-    - cron: "45 15 * * 1-6"
+    # Daily tomorrow summary at 18:45 MSK/Rostov-on-Don (15:45 UTC), Sun-Fri
+    - cron: "45 15 * * 0-5"
   workflow_dispatch:
     inputs:
       mode:
@@ -46,7 +46,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "45 15 * * 1-6" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "45 15 * * 0-5" ]; then
             MODE="summary"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             MODE="${{ inputs.mode }}"
