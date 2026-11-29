@@ -56,7 +56,8 @@ _TEACHER_ONLY_RE = re.compile(
     r"(?:\s*[,/]\s*[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ]\.[А-ЯЁ]\.?))*$"
 )
 _ROOM_ONLY_RE = re.compile(
-    r"^(?:а\.?\s*[\w./-]+|каб\.?\s*[\w./-]+|ауд\.?\s*[\w./-]+|с/з|спорт\.?\s*зал|акт\.?\s*зал|\d{2,3}[а-яА-Я]?)$",
+    r"^(?:а\.?\s*[\w./-]+|к\.?\s*\d+|[\w.-]+/к\.?\s*\d+|каб\.?\s*[\w./-]+|ауд\.?\s*[\w./-]+|"
+    r"с/з|спорт\.?\s*зал|акт\.?\s*зал|\d{2,3}[а-яА-Я]?)$",
     re.IGNORECASE,
 )
 _MARKER_ONLY_RE = re.compile(
@@ -238,7 +239,12 @@ def extract_subjects_from_lines(lines: list[str]) -> list[str]:
     """Extract distinct subject names from a cell's lines."""
     found: list[str] = []
     seen_cf: set[str] = set()
-    for line in lines:
+    for raw_line in lines:
+        line = normalize_space(raw_line)
+        if not line:
+            continue
+        if _ROOM_ONLY_RE.match(line) or _TEACHER_ONLY_RE.match(line) or _MARKER_ONLY_RE.match(line):
+            continue
         for part in re.split(r"\s*/\s*", line):
             cleaned = _clean_subject_fragment(part)
             if cleaned:

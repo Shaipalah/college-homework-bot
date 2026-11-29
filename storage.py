@@ -138,9 +138,10 @@ def _score_subject_match(query: str, candidate: str) -> float:
     if q == c:
         return 1.0
 
-    # Exact substring or word-prefix match (e.g., "матем" -> "математика", "мдк 01.01" -> "мдк 01 01 ...")
-    if q in c and len(q) >= 3:
-        return 0.90 + 0.05 * (len(q) / len(c))
+    # Exact substring or word-prefix match (handles both short queries and 16-char truncated .xls names)
+    if (q in c and len(q) >= 3) or (c in q and len(c) >= 6):
+        shorter, longer = min(len(q), len(c)), max(len(q), len(c))
+        return 0.90 + 0.05 * (shorter / longer)
 
     q_tokens = q.split()
     c_tokens = c.split()
@@ -148,10 +149,15 @@ def _score_subject_match(query: str, candidate: str) -> float:
         prefix_hits = sum(
             1
             for qt in q_tokens
-            if any(ct.startswith(qt) or (len(qt) >= 3 and qt in ct) for ct in c_tokens)
+            if any(
+                ct.startswith(qt)
+                or (len(ct) >= 4 and qt.startswith(ct))
+                or (len(qt) >= 3 and qt in ct)
+                for ct in c_tokens
+            )
         )
-        if prefix_hits == len(q_tokens):
-            return 0.85 + 0.05 * (len(q_tokens) / max(len(c_tokens), 1))
+        if prefix_hits == len(q_tokens) or prefix_hits == len(c_tokens):
+            return 0.85 + 0.05 * (prefix_hits / max(len(q_tokens), len(c_tokens), 1))
 
     # Sequence similarity (whole string and best token/window similarity)
     full_ratio = difflib.SequenceMatcher(None, q, c).ratio()
