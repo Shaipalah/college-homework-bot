@@ -1,0 +1,70 @@
+name: College Homework Bot
+
+on:
+  schedule:
+    # Sync incoming Telegram messages & button presses every 20 minutes
+    - cron: "*/20 * * * *"
+    # Daily tomorrow summary at 18:45 MSK/Rostov-on-Don (15:45 UTC), Mon-Sat
+    - cron: "45 15 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode"
+        required: true
+        default: "sync"
+        type: choice
+        options:
+          - sync
+          - summary
+
+concurrency:
+  group: homework-bot-state
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Run homework bot
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_USER_ID: ${{ secrets.TELEGRAM_USER_ID }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "45 15 * * 1-6" ]; then
+            MODE="summary"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MODE="${{ inputs.mode }}"
+          else
+            MODE="sync"
+          fi
+          echo "Running mode: $MODE"
+          python bot.py --mode "$MODE"
+
+      - name: Commit and push data/homework.json
+        run: |
+          if [ -n "$(git status --porcelain data/homework.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/homework.json
+            git commit -m "chore: update homework state"
+            git pull --rebase
+            git push
+          else
+            echo "No changes in data/homework.json"
+          fi
