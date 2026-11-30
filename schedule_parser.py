@@ -115,15 +115,17 @@ def create_http_session() -> requests.Session:
 HTTP_SESSION = create_http_session()
 
 
-def fetch_bytes(url: str) -> bytes:
-    resp = HTTP_SESSION.get(url, timeout=(20, 45))
+def fetch_bytes(url: str, timeout: tuple[int, int] = (20, 45)) -> bytes:
+    resp = HTTP_SESSION.get(url, timeout=timeout)
     resp.raise_for_status()
     return resp.content
 
 
-def fetch_schedule_page() -> tuple[dict[str, str] | None, list[dict[str, str]]]:
+def fetch_schedule_page(
+    timeout: tuple[int, int] = (20, 45),
+) -> tuple[dict[str, str] | None, list[dict[str, str]]]:
     """Fetch https://rgkript.ru/raspisanie-zanyatiy/ and extract .xls and replacement .pdf links."""
-    resp = HTTP_SESSION.get(PAGE_URL, timeout=(20, 45))
+    resp = HTTP_SESSION.get(PAGE_URL, timeout=timeout)
     resp.raise_for_status()
     if not resp.encoding or resp.encoding.lower() == "iso-8859-1":
         resp.encoding = resp.apparent_encoding or "utf-8"
@@ -612,10 +614,10 @@ def get_tomorrow_schedule(
 
 
 def fetch_subjects_only(group_name: str = DEFAULT_GROUP) -> list[str]:
-    """Fetch only the master subject list from rgkript.ru .xls."""
-    xls_info, _ = fetch_schedule_page()
+    """Fetch only the master subject list from rgkript.ru .xls using a short timeout."""
+    xls_info, _ = fetch_schedule_page(timeout=(8, 12))
     if not xls_info:
         return []
-    xls_bytes = fetch_bytes(xls_info["url"])
+    xls_bytes = fetch_bytes(xls_info["url"], timeout=(8, 15))
     _, subjects, _ = parse_xls_schedule(xls_bytes, group_name)
     return subjects

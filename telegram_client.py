@@ -45,7 +45,7 @@ class TelegramClient:
             payload: dict[str, Any] = {
                 "limit": 100,
                 "timeout": 0,
-                "allowed_updates": ["message", "callback_query"],
+                "allowed_updates": ["message", "edited_message", "callback_query"],
             }
             if current_offset is not None and current_offset > 0:
                 payload["offset"] = current_offset
@@ -88,6 +88,70 @@ class TelegramClient:
             if isinstance(result, dict):
                 sent.append(result)
         return sent
+
+    def _send_media(
+        self,
+        method: str,
+        media_field: str,
+        chat_id: int | str,
+        media: str,
+        caption: str = "",
+        reply_markup: dict[str, Any] | None = None,
+        reply_to_message_id: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Send a Telegram media item (photo/document) with optional HTML caption and keyboard."""
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            media_field: media,
+        }
+        if caption:
+            payload["caption"] = caption[:1024]
+            payload["parse_mode"] = "HTML"
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        if reply_to_message_id is not None:
+            payload["reply_to_message_id"] = reply_to_message_id
+
+        result = self._call(method, payload, timeout=30)
+        return result if isinstance(result, dict) else None
+
+    def send_photo(
+        self,
+        chat_id: int | str,
+        photo: str,
+        caption: str = "",
+        reply_markup: dict[str, Any] | None = None,
+        reply_to_message_id: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Send a photo by file_id or URL with optional HTML caption and inline keyboard."""
+        return self._send_media(
+            "sendPhoto",
+            "photo",
+            chat_id,
+            photo,
+            caption=caption,
+            reply_markup=reply_markup,
+            reply_to_message_id=reply_to_message_id,
+        )
+
+    def send_document(
+        self,
+        chat_id: int | str,
+        document: str,
+        caption: str = "",
+        reply_markup: dict[str, Any] | None = None,
+        reply_to_message_id: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Send a document (PDF, DOCX, archive, etc.) by file_id or URL with optional HTML caption."""
+        return self._send_media(
+            "sendDocument",
+            "document",
+            chat_id,
+            document,
+            caption=caption,
+            reply_markup=reply_markup,
+            reply_to_message_id=reply_to_message_id,
+        )
 
     def answer_callback_query(self, callback_query_id: str, text: str = "") -> None:
         """Best-effort callback ack (cron runs may exceed Telegram's query timeout)."""

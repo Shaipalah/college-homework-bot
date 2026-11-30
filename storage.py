@@ -78,15 +78,133 @@ def next_homework_id(data: dict[str, Any]) -> str:
     return str(max_id + 1)
 
 
-def add_homework(
+def _normalize_attachment(att: Any) -> dict[str, Any] | None:
+    """Normalize an attachment descriptor dict."""
+    if not isinstance(att, dict):
+        return None
+    file_id = str(att.get("file_id") or "").strip()
+    att_type = str(att.get("type") or "").strip()
+    if not file_id or att_type not in {"photo", "document"}:
+        return None
+    file_name_raw = att.get("file_name")
+    file_name = str(file_name_raw).strip() if file_name_raw else None
+    return {
+        "type": att_type,
+        "file_id": file_id,
+        "file_name": file_name,
+    }
+
+
+def get_homework_attachments(hw: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return normalized attachments from parts or legacy fields without mutating hw."""
+    parts = hw.get("parts")
+    if isinstance(parts, list) and parts:
+        found: list[dict[str, Any]] = []
+        for p in parts:
+            if isinstance(p, dict):
+                norm = _normalize_attachment(p.get("attachment"))
+                if norm:
+                    found.append(norm)
+        return found
+
+    atts = hw.get("attachments")
+    if isinstance(atts, list) and atts:
+        return [norm for norm in (_normalize_attachment(a) for a in atts) if norm]
+
+    legacy_photo = hw.get("photo_file_id")
+    if legacy_photo:
+        return [{"type": "photo", "file_id": str(legacy_photo), "file_name": None}]
+    return []
+
+
+def ensure_homework_parts(hw: dict[str, Any]) -> list[dict[str, Any]]:
+    """Ensure hw['parts'] exists and is normalized, migrating legacy entries in place."""
+    raw_parts = hw.get("parts")
+    if isinstance(raw_parts, list) and raw_parts:
+        normalized: list[dict[str, Any]] = []
+        for p in raw_parts:
+            if not isinstance(p, dict):
+                continue
+            normalized.append(
+                {
+                    "message_id": p.get("message_id"),
+                    "text": str(p.get("text") or ""),
+                    "attachment": _normalize_attachment(p.get("attachment")),
+                }
+            )
+        if normalized:
+            hw["parts"] = normalized
+            return normalized
+
+    legacy_atts = get_homework_attachments(hw)
+    first_att = legacy_atts[0] if legacy_atts else None
+    parts: list[dict[str, Any]] = [
+        {
+            "message_id": hw.get("source_message_id"),
+            "text": str(hw.get("text") or ""),
+            "attachment": first_att,
+        }
+    ]
+    for extra_att in legacy_atts[1:]:
+        parts.append({"message_id": None, "text": "", "attachment": extra_att})
+    hw["parts"] = parts
+    return parts
+
+
+def rebuild_homework_fields(hw: dict[str, Any]) -> dict[str, Any]:
+    """Recompute combined text and attachments list from hw['parts']."""
+    parts = ensure_homework_parts(hw)
+    texts = [str(p.get("text") or "").strip() for p in parts if str(p.get("text") or "").strip()]
+    if not texts:
+        hw["text"] = ""
+    elif len(texts) == 1:
+        hw["text"] = texts[0]
+    else:
+        hw["text"] = texts[0] + "".join(f"\n• {t}" for t in texts[1:])
+
+    hw["attachments"] = [p["attachment"] for p in parts if p.get("attachment")]
+    hw.pop("photo_file_id", None)
+    return hw
+
+
+def find_active_homework_by_subject(data: dict[str, Any], subject: str) -> dict[str, Any] | None:
+    """Return the first active (not done) homework matching subject, if any."""
+    if not subject:
+        return None
+    for hw in get_active_homeworks(data):
+        hw_subj = hw.get("subject")
+        if hw_subj and (hw_subj == subject or subjects_match(str(hw_subj), subject)):
+            return hw
+    return None
+
+
+def add_or_merge_homework(
     data: dict[str, Any],
     text: str,
     subject: str | None = None,
-    photo_file_id: str | None = None,
+    attachment: dict[str, Any] | None = None,
     source_message_id: int | None = None,
     pending_choices: list[str] | None = None,
-) -> dict[str, Any]:
-    """Create and append a new homework item."""
+) -> tuple[dict[str, Any], bool]:
+    """
+    Add a part to an existing active homework for the same subject, or create a new entry.
+    Returns (homework_item, merged).
+    """
+    norm_att = _normalize_attachment(attachment)
+    if subject:
+        existing = find_active_homework_by_subject(data, subject)
+        if existing is not None:
+            parts = ensure_homework_parts(existing)
+            parts.append(
+                {
+                    "message_id": source_message_id,
+                    "text": text,
+                    "attachment": norm_att,
+                }
+            )
+            rebuild_homework_fields(existing)
+            return existing, True
+
     item: dict[str, Any] = {
         "id": next_homework_id(data),
         "subject": subject,
@@ -94,16 +212,115 @@ def add_homework(
         "status": "active",
         "created_at": now_msk().isoformat(timespec="seconds"),
         "done_at": None,
+        "parts": [
+            {
+                "message_id": source_message_id,
+                "text": text,
+                "attachment": norm_att,
+            }
+        ],
+        "attachments": [norm_att] if norm_att else [],
     }
-    if photo_file_id:
-        item["photo_file_id"] = photo_file_id
-    if source_message_id is not None:
-        item["source_message_id"] = source_message_id
     if pending_choices:
         item["pending_choices"] = pending_choices
 
+    rebuild_homework_fields(item)
     data.setdefault("homeworks", []).append(item)
-    return item
+    return item, False
+
+
+def assign_homework_subject(
+    data: dict[str, Any],
+    hw_id: str,
+    subject: str,
+) -> tuple[dict[str, Any] | None, bool]:
+    """
+    Assign a subject to an unassigned homework, merging into an existing active debt if present.
+    Returns (resulting_homework, merged).
+    """
+    hw = find_homework(data, hw_id)
+    if hw is None:
+        return None, False
+
+    target = find_active_homework_by_subject(data, subject)
+    if target is not None and target is not hw:
+        src_parts = ensure_homework_parts(hw)
+        dst_parts = ensure_homework_parts(target)
+        dst_parts.extend(src_parts)
+        rebuild_homework_fields(target)
+        data["homeworks"] = [item for item in data.get("homeworks", []) if item is not hw]
+        return target, True
+
+    hw["subject"] = subject
+    hw.pop("pending_choices", None)
+    rebuild_homework_fields(hw)
+    return hw, False
+
+
+def find_part_by_message_id(
+    data: dict[str, Any],
+    message_id: int | None,
+) -> tuple[dict[str, Any], int] | None:
+    """Locate (homework, part_index) matching a Telegram source message_id."""
+    if message_id is None:
+        return None
+    for hw in data.get("homeworks", []):
+        parts = hw.get("parts")
+        if isinstance(parts, list) and parts:
+            for idx, part in enumerate(parts):
+                if isinstance(part, dict) and part.get("message_id") == message_id:
+                    return hw, idx
+        elif hw.get("source_message_id") == message_id:
+            ensure_homework_parts(hw)
+            return hw, 0
+    return None
+
+
+def update_homework_part(
+    data: dict[str, Any],
+    hw: dict[str, Any],
+    part_idx: int,
+    new_text: str,
+    new_attachment: dict[str, Any] | None,
+    new_subject: str | None = None,
+) -> tuple[dict[str, Any], bool, bool]:
+    """
+    Update a part after edited_message, moving it to another subject's active debt if subject changed.
+    Returns (resulting_homework, moved_subject, merged_into_existing).
+    """
+    parts = ensure_homework_parts(hw)
+    part = parts[part_idx]
+    norm_att = _normalize_attachment(new_attachment)
+    old_subject = hw.get("subject")
+
+    subject_changed = bool(
+        new_subject
+        and (
+            not old_subject
+            or (old_subject != new_subject and not subjects_match(str(old_subject), new_subject))
+        )
+    )
+
+    if subject_changed:
+        removed = parts.pop(part_idx)
+        msg_id = removed.get("message_id")
+        if not parts:
+            data["homeworks"] = [item for item in data.get("homeworks", []) if item is not hw]
+        else:
+            rebuild_homework_fields(hw)
+        dest_hw, merged = add_or_merge_homework(
+            data,
+            text=new_text,
+            subject=new_subject,
+            attachment=norm_att,
+            source_message_id=msg_id,
+        )
+        return dest_hw, True, merged
+
+    part["text"] = new_text
+    part["attachment"] = norm_att
+    rebuild_homework_fields(hw)
+    return hw, False, False
 
 
 def find_homework(data: dict[str, Any], hw_id: str) -> dict[str, Any] | None:

@@ -15,15 +15,19 @@ from schedule_parser import (
 )
 from storage import (
     DEFAULT_DATA_FILE,
-    add_homework,
+    add_or_merge_homework,
+    assign_homework_subject,
     find_homework,
+    find_part_by_message_id,
     fuzzy_match_subject,
     get_active_homeworks,
+    get_homework_attachments,
     load_data,
     mark_homework_done,
     now_msk,
     save_data,
     subjects_match,
+    update_homework_part,
 )
 from telegram_client import TelegramClient
 
@@ -35,11 +39,31 @@ def _truncate(text: str, max_len: int = 42) -> str:
     return single[: max_len - 1].rstrip() + "…"
 
 
+def _part_attachment_badge(att: dict[str, Any] | None) -> str:
+    if not att:
+        return ""
+    return "📷 " if att.get("type") == "photo" else "📎 "
+
+
+def _attachment_badges(hw: dict[str, Any]) -> str:
+    atts = get_homework_attachments(hw)
+    if not atts:
+        return ""
+    photos = sum(1 for a in atts if a.get("type") == "photo")
+    docs = sum(1 for a in atts if a.get("type") == "document")
+    badges: list[str] = []
+    if photos:
+        badges.append("📷" if photos == 1 else f"📷×{photos}")
+    if docs:
+        badges.append("📎" if docs == 1 else f"📎×{docs}")
+    return (" ".join(badges) + " ") if badges else ""
+
+
 def _format_hw_line(hw: dict[str, Any]) -> str:
     subj = hw.get("subject") or "Без предмета"
-    photo_badge = "📷 " if hw.get("photo_file_id") else ""
+    badges = _attachment_badges(hw)
     text = str(hw.get("text") or "").strip()
-    return f"• <b>{html.escape(subj)}</b>: {photo_badge}{html.escape(text)}"
+    return f"• <b>{html.escape(subj)}</b>: {badges}{html.escape(text)}"
 
 
 def _build_done_keyboard(items: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -51,6 +75,59 @@ def _build_done_keyboard(items: list[dict[str, Any]]) -> dict[str, Any] | None:
         label = _truncate(f"✅ Сделано: {subj} — {hw.get('text', '')}", max_len=48)
         rows.append([{"text": label, "callback_data": f"d:{hw['id']}"}])
     return {"inline_keyboard": rows}
+
+
+def _build_single_done_keyboard(hw: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "inline_keyboard": [
+            [{"text": "✅ Сделано", "callback_data": f"d:{hw['id']}"}]
+        ]
+    }
+
+
+def _build_media_caption(hw: dict[str, Any], max_len: int = 1024) -> str:
+    subj = hw.get("subject") or "Без предмета"
+    text = str(hw.get("text") or "").strip()
+    prefix_html = f"📚 <b>[{html.escape(subj)}]</b> "
+    budget = max_len - len(prefix_html)
+    if budget <= 0:
+        return html.escape(f"📚 [{subj}]")[:max_len]
+    if len(html.escape(text)) <= budget:
+        return prefix_html + html.escape(text)
+    cut = text
+    while cut and len(html.escape(cut + "…")) > budget:
+        step = max(1, len(cut) // 10)
+        cut = cut[:-step]
+    return prefix_html + html.escape((cut.rstrip() + "…") if cut else "…")
+
+
+def _send_homework_attachments(
+    tg: TelegramClient,
+    chat_id: int | str,
+    homeworks: list[dict[str, Any]],
+) -> None:
+    """Send attached photos and documents for each homework with caption and Done button."""
+    for hw in homeworks:
+        atts = get_homework_attachments(hw)
+        if not atts:
+            continue
+        caption = _build_media_caption(hw)
+        markup = _build_single_done_keyboard(hw)
+        for att in atts:
+            file_id = att.get("file_id")
+            if not file_id:
+                continue
+            att_type = att.get("type")
+            try:
+                if att_type == "photo":
+                    tg.send_photo(chat_id, str(file_id), caption=caption, reply_markup=markup)
+                elif att_type == "document":
+                    tg.send_document(chat_id, str(file_id), caption=caption, reply_markup=markup)
+            except Exception as exc:
+                print(
+                    f"Warning: failed to send {att_type} for homework {hw.get('id')}: {exc}",
+                    file=sys.stderr,
+                )
 
 
 def _build_subject_keyboard(hw_id: str, subjects: list[str]) -> dict[str, Any]:
@@ -113,12 +190,16 @@ def _send_all_homeworks(tg: TelegramClient, chat_id: int | str, data: dict[str, 
             reply_markup=_build_done_keyboard(chunk),
         )
 
+    _send_homework_attachments(tg, chat_id, active)
+
 
 def _send_help(tg: TelegramClient, chat_id: int | str) -> None:
     msg = (
         "<b>Бот учёта домашних заданий</b>\n\n"
         "• Напиши <code>Предмет: текст задания</code> — предмет определится автоматически.\n"
-        "• Отправь просто текст или фото с подписью — пришлю кнопки для выбора предмета.\n"
+        "• Повторные сообщения по тому же предмету добавляются в общий долг.\n"
+        "• Отправь текст, фото или документ (PDF, DOCX и т.д.) — при необходимости пришлю кнопки выбора предмета.\n"
+        "• Редактирование сообщения автоматически обновляет задание.\n"
         "• /all — список всех невыполненных заданий.\n"
         "• /tomorrow — расписание на завтра с учётом замен и долги по завтрашним парам."
     )
@@ -145,6 +226,53 @@ def _prune_inline_keyboard(
         if kept_row:
             new_rows.append(kept_row)
     return {"inline_keyboard": new_rows}
+
+
+def _extract_message_content(msg: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+    """Extract text/caption and optional photo or document attachment from a Telegram message."""
+    raw_text = (msg.get("text") or msg.get("caption") or "").strip()
+    attachment: dict[str, Any] | None = None
+    photos = msg.get("photo") or []
+    doc = msg.get("document")
+    if photos:
+        attachment = {
+            "type": "photo",
+            "file_id": str(photos[-1]["file_id"]),
+            "file_name": None,
+        }
+    elif isinstance(doc, dict) and doc.get("file_id"):
+        file_name = str(doc.get("file_name") or "").strip() or None
+        attachment = {
+            "type": "document",
+            "file_id": str(doc["file_id"]),
+            "file_name": file_name,
+        }
+    return raw_text, attachment
+
+
+def _resolve_task_and_subject(
+    raw_text: str,
+    attachment: dict[str, Any] | None,
+    subjects: list[str],
+) -> tuple[str, str | None]:
+    """Resolve display/storage text and optional matched subject from message content."""
+    if raw_text:
+        task_text = raw_text
+    elif attachment and attachment.get("type") == "document":
+        task_text = str(attachment.get("file_name") or "Документ")
+    elif attachment and attachment.get("type") == "photo":
+        task_text = "Фото"
+    else:
+        task_text = ""
+
+    matched_subject: str | None = None
+    split_res = _try_split_subject_and_task(raw_text) if raw_text else None
+    if split_res and subjects:
+        subj_query, candidate_task = split_res
+        matched_subject = fuzzy_match_subject(subj_query, subjects)
+        if matched_subject:
+            task_text = candidate_task
+    return task_text, matched_subject
 
 
 def run_sync(
@@ -206,15 +334,17 @@ def run_sync(
                         choices = hw.get("pending_choices") or data.get("subjects") or []
                         if 0 <= idx < len(choices):
                             chosen = choices[idx]
-                            hw["subject"] = chosen
-                            hw.pop("pending_choices", None)
+                            result_hw, merged = assign_homework_subject(data, hw_id, chosen)
                             data_changed = True
                             tg.answer_callback_query(cq_id, f"✅ Предмет: {chosen}")
-                            photo_badge = "📷 " if hw.get("photo_file_id") else ""
-                            updated_text = (
-                                f"📝 Сохранено по предмету <b>{html.escape(chosen)}</b>:\n"
-                                f"{photo_badge}{html.escape(str(hw.get('text', '')))}"
+                            assert result_hw is not None
+                            badges = _attachment_badges(result_hw)
+                            action_line = (
+                                f"➕ Добавлено к долгу по предмету <b>{html.escape(chosen)}</b>:"
+                                if merged
+                                else f"📝 Сохранено по предмету <b>{html.escape(chosen)}</b>:"
                             )
+                            updated_text = f"{action_line}\n{badges}{html.escape(str(result_hw.get('text', '')))}"
                             if msg_id is not None:
                                 edited = tg.edit_message_text(
                                     msg_chat_id,
@@ -256,6 +386,53 @@ def run_sync(
                         entry[1].add(hw_id)
             continue
 
+        if "edited_message" in upd:
+            edited_msg = upd["edited_message"]
+            from_id = edited_msg.get("from", {}).get("id")
+            if from_id != allowed_user_id:
+                print(f"Ignored edited_message from unauthorized user {from_id}.")
+                continue
+
+            chat_id = edited_msg.get("chat", {}).get("id", allowed_user_id)
+            msg_id = edited_msg.get("message_id")
+            raw_text, attachment = _extract_message_content(edited_msg)
+            if not raw_text and attachment is None:
+                continue
+
+            found = find_part_by_message_id(data, msg_id)
+            if found is None:
+                print(f"Edited message {msg_id} not found in homeworks; ignoring.")
+                continue
+
+            hw, part_idx = found
+            subjects, subjects_changed = _ensure_subjects(data, group_name)
+            if subjects_changed:
+                data_changed = True
+
+            task_text, matched_subject = _resolve_task_and_subject(raw_text, attachment, subjects)
+            dest_hw, moved, _ = update_homework_part(
+                data,
+                hw,
+                part_idx,
+                new_text=task_text,
+                new_attachment=attachment,
+                new_subject=matched_subject,
+            )
+            data_changed = True
+            subj_label = str(dest_hw.get("subject") or "Без предмета")
+            badge = _part_attachment_badge(attachment)
+            prefix = (
+                f"✏️ Задание обновлено и перенесено в <b>{html.escape(subj_label)}</b>:"
+                if moved
+                else f"✏️ Задание обновлено (<b>{html.escape(subj_label)}</b>):"
+            )
+            tg.send_message(
+                chat_id,
+                f"{prefix}\n{badge}{html.escape(task_text)}",
+                reply_to_message_id=msg_id,
+            )
+            continue
+
         msg = upd.get("message")
         if not msg:
             continue
@@ -267,11 +444,9 @@ def run_sync(
 
         chat_id = msg.get("chat", {}).get("id", allowed_user_id)
         msg_id = msg.get("message_id")
-        raw_text = (msg.get("text") or msg.get("caption") or "").strip()
-        photos = msg.get("photo") or []
-        photo_file_id = str(photos[-1]["file_id"]) if photos else None
+        raw_text, attachment = _extract_message_content(msg)
 
-        if not raw_text and not photo_file_id:
+        if not raw_text and attachment is None:
             continue
 
         cmd = raw_text.split()[0].split("@")[0].lower() if raw_text.startswith("/") else ""
@@ -285,43 +460,39 @@ def run_sync(
             tomorrow_requested = True
             continue
 
-        # Regular homework message (text or photo+caption)
+        # Regular homework message (text, photo, or document)
         subjects, subjects_changed = _ensure_subjects(data, group_name)
         if subjects_changed:
             data_changed = True
 
-        task_text = raw_text or "[Фото без подписи]"
-        photo_badge = "📷 " if photo_file_id else ""
-        matched_subject: str | None = None
-
-        split_res = _try_split_subject_and_task(raw_text) if raw_text else None
-        if split_res and subjects:
-            subj_query, candidate_task = split_res
-            matched_subject = fuzzy_match_subject(subj_query, subjects)
-            if matched_subject:
-                task_text = candidate_task
+        task_text, matched_subject = _resolve_task_and_subject(raw_text, attachment, subjects)
+        badge = _part_attachment_badge(attachment)
 
         if matched_subject:
-            add_homework(
+            _, merged = add_or_merge_homework(
                 data,
                 text=task_text,
                 subject=matched_subject,
-                photo_file_id=photo_file_id,
+                attachment=attachment,
                 source_message_id=msg_id,
             )
             data_changed = True
+            header = (
+                f"➕ Добавлено к долгу по предмету <b>{html.escape(matched_subject)}</b>:"
+                if merged
+                else f"📝 Сохранено по предмету <b>{html.escape(matched_subject)}</b>:"
+            )
             tg.send_message(
                 chat_id,
-                f"📝 Сохранено по предмету <b>{html.escape(matched_subject)}</b>:\n"
-                f"{photo_badge}{html.escape(task_text)}",
+                f"{header}\n{badge}{html.escape(task_text)}",
                 reply_to_message_id=msg_id,
             )
         else:
-            hw = add_homework(
+            hw, _ = add_or_merge_homework(
                 data,
                 text=task_text,
                 subject=None,
-                photo_file_id=photo_file_id,
+                attachment=attachment,
                 source_message_id=msg_id,
                 pending_choices=list(subjects) if subjects else None,
             )
@@ -329,7 +500,7 @@ def run_sync(
             if subjects:
                 tg.send_message(
                     chat_id,
-                    f"📚 Выбери предмет для задания:\n<i>{photo_badge}{html.escape(_truncate(task_text, 200))}</i>",
+                    f"📚 Выбери предмет для задания:\n<i>{badge}{html.escape(_truncate(task_text, 200))}</i>",
                     reply_markup=_build_subject_keyboard(hw["id"], subjects),
                     reply_to_message_id=msg_id,
                 )
@@ -337,7 +508,7 @@ def run_sync(
                 tg.send_message(
                     chat_id,
                     f"📝 Задание сохранено без предмета (список предметов пока недоступен):\n"
-                    f"{photo_badge}{html.escape(task_text)}",
+                    f"{badge}{html.escape(task_text)}",
                     reply_to_message_id=msg_id,
                 )
 
@@ -444,6 +615,7 @@ def send_tomorrow_summary(
         "\n".join(lines),
         reply_markup=_build_done_keyboard(due_tomorrow),
     )
+    _send_homework_attachments(tg, chat_id, due_tomorrow)
     return data_changed
 
 
@@ -475,15 +647,21 @@ def main() -> int:
     data = load_data(DEFAULT_DATA_FILE)
 
     changed_sync, tomorrow_requested = run_sync(tg, data, allowed_user_id, group_name)
-    changed_summary = False
-
-    if args.mode == "summary" or tomorrow_requested:
-        changed_summary = send_tomorrow_summary(tg, data, allowed_user_id, group_name)
-
-    if changed_sync or changed_summary:
+    if changed_sync:
         save_data(data, DEFAULT_DATA_FILE)
-        print(f"Saved {DEFAULT_DATA_FILE}.")
-    else:
+        print(f"Saved {DEFAULT_DATA_FILE} after sync.")
+
+    changed_summary = False
+    if args.mode == "summary" or tomorrow_requested:
+        try:
+            changed_summary = send_tomorrow_summary(tg, data, allowed_user_id, group_name)
+        except Exception as exc:
+            print(f"Error in send_tomorrow_summary: {exc}", file=sys.stderr)
+
+    if changed_summary:
+        save_data(data, DEFAULT_DATA_FILE)
+        print(f"Saved {DEFAULT_DATA_FILE} after summary.")
+    elif not changed_sync:
         print("No changes to data/homework.json.")
 
     return 0

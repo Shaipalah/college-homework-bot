@@ -2,8 +2,8 @@ name: College Homework Bot
 
 on:
   schedule:
-    # Sync incoming Telegram messages & button presses every 20 minutes
-    - cron: "*/20 * * * *"
+    # Sync incoming Telegram messages & button presses every 20 minutes (off-peak minutes)
+    - cron: "7,27,47 * * * *"
     # Daily tomorrow summary at 18:45 MSK/Rostov-on-Don (15:45 UTC), Sun-Fri
     - cron: "45 15 * * 0-5"
   workflow_dispatch:
@@ -51,6 +51,9 @@ jobs:
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             MODE="${{ inputs.mode }}"
           else
+            MODE="sync"
+          fi
+          if [ -z "$MODE" ]; then
             MODE="sync"
           fi
           echo "Running mode: $MODE"
