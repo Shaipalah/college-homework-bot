@@ -1,5 +1,5 @@
 {
-  "last_update_id": 216089646,
+  "last_update_id": 216089665,
   "subjects": [
     "Инженерная графи",
     "Иностранный язык",
@@ -16,11 +16,34 @@
     {
       "id": "1",
       "subject": "Основы финансово",
-      "text": "сделать бизнес план по специальности. С первого по последний блок (фото)",
+      "text": "сделать бизнес план по специальности. С первого по последний блок (фото)\n• презентация бизнес плана по специальности 11.02.06",
       "status": "active",
       "created_at": "2026-11-30T15:14:55+03:00",
       "done_at": null,
-      "source_message_id": 5
+      "source_message_id": 5,
+      "parts": [
+        {
+          "message_id": 5,
+          "text": "сделать бизнес план по специальности. С первого по последний блок (фото)",
+          "attachment": null
+        },
+        {
+          "message_id": 18,
+          "text": "презентация бизнес плана по специальности 11.02.06",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMSaw-7mQgT12unF0S6XYfYmQxPHfkAAsopaxvw93lIdEqn64_vc1kBAAMCAAN3AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMSaw-7mQgT12unF0S6XYfYmQxPHfkAAsopaxvw93lIdEqn64_vc1kBAAMCAAN3AAM9BA",
+          "file_name": null
+        }
+      ]
     },
     {
       "id": "2",
@@ -33,6 +56,610 @@
         {
           "message_id": 7,
           "text": "3 пдф в телефоне распечатать и заполнить",
+          "attachment": null
+        }
+      ],
+      "attachments": []
+    },
+    {
+      "id": "3",
+      "subject": null,
+      "text": "Инженер:",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:32+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 10,
+          "text": "Инженер:",
+          "attachment": null
+        }
+      ],
+      "attachments": [],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "4",
+      "subject": null,
+      "text": "Отсканированные_документы_2_compressed.pdf",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:32+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 11,
+          "text": "Отсканированные_документы_2_compressed.pdf",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAMLaw-7MLOVzW3rpdZ-Ijh7FfA1U-IAAhzMAALw93lIhSge9luqnQI9BA",
+            "file_name": "Отсканированные_документы_2_compressed.pdf"
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAMLaw-7MLOVzW3rpdZ-Ijh7FfA1U-IAAhzMAALw93lIhSge9luqnQI9BA",
+          "file_name": "Отсканированные_документы_2_compressed.pdf"
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "5",
+      "subject": null,
+      "text": "ОП.06 Инженерная графика_compressed.pdf",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:32+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 12,
+          "text": "ОП.06 Инженерная графика_compressed.pdf",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAMMaw-7MIEXu5fZGwz4IyPAiMw_OFcAAh_MAALw93lI9J4Fk82V5T09BA",
+            "file_name": "ОП.06 Инженерная графика_compressed.pdf"
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAMMaw-7MIEXu5fZGwz4IyPAiMw_OFcAAh_MAALw93lI9J4Fk82V5T09BA",
+          "file_name": "ОП.06 Инженерная графика_compressed.pdf"
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "6",
+      "subject": null,
+      "text": "Отсканированные документы_compressed.pdf",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:32+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 13,
+          "text": "Отсканированные документы_compressed.pdf",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAMNaw-7MNrw_JSFVR2jHBVoK3Pv9WsAAiDMAALw93lI6xO_odbhJAE9BA",
+            "file_name": "Отсканированные документы_compressed.pdf"
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAMNaw-7MNrw_JSFVR2jHBVoK3Pv9WsAAiDMAALw93lI6xO_odbhJAE9BA",
+          "file_name": "Отсканированные документы_compressed.pdf"
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "7",
+      "subject": null,
+      "text": "Инженер:",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:33+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 14,
+          "text": "Инженер:",
+          "attachment": null
+        }
+      ],
+      "attachments": [],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "8",
+      "subject": null,
+      "text": "Отсканированные_документы_2_compressed.pdf",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:33+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 15,
+          "text": "Отсканированные_документы_2_compressed.pdf",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAMPaw-7eGUSlfQD4C6Z52UH7w46o8QAAiPMAALw93lIv23ZK_EuQMg9BA",
+            "file_name": "Отсканированные_документы_2_compressed.pdf"
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAMPaw-7eGUSlfQD4C6Z52UH7w46o8QAAiPMAALw93lIv23ZK_EuQMg9BA",
+          "file_name": "Отсканированные_документы_2_compressed.pdf"
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "9",
+      "subject": null,
+      "text": "ОП.06 Инженерная графика_compressed.pdf",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:33+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 16,
+          "text": "ОП.06 Инженерная графика_compressed.pdf",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAMQaw-7eNYGFuWdK0L9SWe2y5dFO44AAiTMAALw93lIlCrUu9egl5Q9BA",
+            "file_name": "ОП.06 Инженерная графика_compressed.pdf"
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAMQaw-7eNYGFuWdK0L9SWe2y5dFO44AAiTMAALw93lIlCrUu9egl5Q9BA",
+          "file_name": "ОП.06 Инженерная графика_compressed.pdf"
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "10",
+      "subject": null,
+      "text": "Отсканированные документы_compressed.pdf",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:33+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 17,
+          "text": "Отсканированные документы_compressed.pdf",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAMRaw-7eOvSQ7mGukfxqTxPEvwwkTsAAiXMAALw93lI4ffwOJWaxhQ9BA",
+            "file_name": "Отсканированные документы_compressed.pdf"
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAMRaw-7eOvSQ7mGukfxqTxPEvwwkTsAAiXMAALw93lI4ffwOJWaxhQ9BA",
+          "file_name": "Отсканированные документы_compressed.pdf"
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "12",
+      "subject": null,
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:33+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 19,
+          "text": "Фото",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMTaw-7mbd6vbpqUNxE3X5OZJzXCmsAAsspaxvw93lIP-Ce_Mp93KsBAAMCAAN3AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMTaw-7mbd6vbpqUNxE3X5OZJzXCmsAAsspaxvw93lIP-Ce_Mp93KsBAAMCAAN3AAM9BA",
+          "file_name": null
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "13",
+      "subject": null,
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:33+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 20,
+          "text": "Фото",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMUaw-7mQk4tfG5VAABUpJZ49Yf2AGIAALMKWsb8Pd5SGtgnlYfW4aCAQADAgADdwADPQQ",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMUaw-7mQk4tfG5VAABUpJZ49Yf2AGIAALMKWsb8Pd5SGtgnlYfW4aCAQADAgADdwADPQQ",
+          "file_name": null
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "14",
+      "subject": null,
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:34+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 21,
+          "text": "Фото",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMVaw-7mXoNSj43KrDKrUXAR28TKK4AAs0paxvw93lIS3nXhncdzIYBAAMCAAN3AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMVaw-7mXoNSj43KrDKrUXAR28TKK4AAs0paxvw93lIS3nXhncdzIYBAAMCAAN3AAM9BA",
+          "file_name": null
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "15",
+      "subject": null,
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:34+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 22,
+          "text": "Фото",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMWaw-7mRP8JovMnSgl1CVluTqEX28AAs4paxvw93lIeKWbzgOIvx4BAAMCAAN3AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMWaw-7mRP8JovMnSgl1CVluTqEX28AAs4paxvw93lIeKWbzgOIvx4BAAMCAAN3AAM9BA",
+          "file_name": null
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "16",
+      "subject": null,
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:34+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 23,
+          "text": "Фото",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMXaw-7mSDx5q1h9K4aHTc0DZNrByAAAs8paxvw93lIIOdVP4atFpoBAAMCAAN3AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMXaw-7mSDx5q1h9K4aHTc0DZNrByAAAs8paxvw93lIIOdVP4atFpoBAAMCAAN3AAM9BA",
+          "file_name": null
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "17",
+      "subject": null,
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:34+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 24,
+          "text": "Фото",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMYaw-7mTQvwZJRcqL71c1BvDa75mIAAtApaxvw93lIVGM8zTFZvNsBAAMCAAN3AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMYaw-7mTQvwZJRcqL71c1BvDa75mIAAtApaxvw93lIVGM8zTFZvNsBAAMCAAN3AAM9BA",
+          "file_name": null
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "18",
+      "subject": null,
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:34+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 25,
+          "text": "Фото",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMZaw-7mU2Fbpc9Ph-34ctxyZ4i_xUAAtEpaxvw93lIdGvpmD3Q1QEBAAMCAAN3AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMZaw-7mU2Fbpc9Ph-34ctxyZ4i_xUAAtEpaxvw93lIdGvpmD3Q1QEBAAMCAAN3AAM9BA",
+          "file_name": null
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "19",
+      "subject": null,
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:34+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 26,
+          "text": "Фото",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAMaaw-7maLaDId_WUAMvpvAFlEi-4gAAtIpaxvw93lIjNCOjQ_eXbUBAAMCAAN3AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAMaaw-7maLaDId_WUAMvpvAFlEi-4gAAtIpaxvw93lIjNCOjQ_eXbUBAAMCAAN3AAM9BA",
+          "file_name": null
+        }
+      ],
+      "pending_choices": [
+        "Инженерная графи",
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы финансово",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура"
+      ]
+    },
+    {
+      "id": "20",
+      "subject": "Основы электронн",
+      "text": "https://t.me/c/2919651653/1/13507",
+      "status": "active",
+      "created_at": "2026-12-02T11:16:35+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 27,
+          "text": "https://t.me/c/2919651653/1/13507",
           "attachment": null
         }
       ],
