@@ -4,17 +4,29 @@ import io
 import re
 import sys
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
-import pandas as pd
-import pdfplumber
 import requests
-from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+
+try:
+    import pandas as pd
+except ImportError:  # pragma: no cover - optional in minimal test environments
+    pd = None  # type: ignore[assignment]
+
+try:
+    import pdfplumber
+except ImportError:  # pragma: no cover - optional in minimal test environments
+    pdfplumber = None  # type: ignore[assignment]
+
+try:
+    from bs4 import BeautifulSoup
+except ImportError:  # pragma: no cover - optional in minimal test environments
+    BeautifulSoup = None  # type: ignore[assignment]
 
 PAGE_URL = "https://rgkript.ru/raspisanie-zanyatiy/"
 DEFAULT_GROUP = "ТЭТ-22"
@@ -134,6 +146,8 @@ def fetch_schedule_page(
 
 def parse_schedule_page(html_text: str) -> tuple[dict[str, str] | None, list[dict[str, str]]]:
     """Adapted from Shaipalah/college-schedule-bot."""
+    if BeautifulSoup is None:
+        raise ImportError("beautifulsoup4 is required for parse_schedule_page")
     soup = BeautifulSoup(html_text, "html.parser")
     content = soup.select_one("#page-525 .page-content") or soup.select_one(".page-content") or soup
 
@@ -267,6 +281,8 @@ def parse_xls_schedule(
     Note: week_header is extracted for informational display only; days are
     matched by weekday name so Sunday evening runs work with the previous week's .xls.
     """
+    if pd is None:
+        raise ImportError("pandas and xlrd are required for parse_xls_schedule")
     df = pd.read_excel(
         io.BytesIO(xls_bytes),
         sheet_name="Учебные группы",
@@ -383,6 +399,8 @@ def parse_pdf_replacements(
     group_name: str = DEFAULT_GROUP,
 ) -> tuple[list[str], list[ReplacementEntry]]:
     """Extract replacement headers and structured entries for group_name from a PDF."""
+    if pdfplumber is None:
+        raise ImportError("pdfplumber is required for parse_pdf_replacements")
     target_norm = normalize_space(group_name).casefold()
     group_pattern = re.compile(rf"(?<!\w){re.escape(group_name)}(?!\w)", re.IGNORECASE)
 
@@ -531,6 +549,8 @@ def get_tomorrow_schedule(
     if xls_info:
         xls_bytes = fetch_bytes(xls_info["url"])
         schedule_by_day, all_subjects, week_header = parse_xls_schedule(xls_bytes, group_name)
+    if not schedule_by_day:
+        raise RuntimeError(f"Schedule .xls unavailable or missing group {group_name}")
 
     day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
     slots_by_num: dict[int, LessonSlot] = {s.slot_num: s for s in slots}
@@ -610,6 +630,93 @@ def get_tomorrow_schedule(
         "all_subjects": all_subjects,
         "replacement_notes": replacement_notes,
         "replacement_title": replacement_title,
+        "schedule_by_day": schedule_by_day,
+    }
+
+
+def serialize_schedule_cache(
+    schedule_by_day: dict[str, list[LessonSlot]],
+    week_header: str = "",
+    group_name: str = DEFAULT_GROUP,
+    updated_at: str | None = None,
+) -> dict[str, Any]:
+    """Serialize weekly LessonSlot mapping into a JSON-compatible cache dict."""
+    days_payload: dict[str, list[dict[str, Any]]] = {}
+    for day_name, slots in schedule_by_day.items():
+        days_payload[day_name] = [
+            {
+                "slot_num": int(s.slot_num),
+                "time_str": str(s.time_str),
+                "display": str(s.display),
+                "subjects": [str(subj) for subj in s.subjects],
+            }
+            for s in slots
+        ]
+    return {
+        "group_name": group_name,
+        "week_header": week_header,
+        "updated_at": updated_at or datetime.now().isoformat(timespec="seconds"),
+        "days": days_payload,
+    }
+
+
+def build_schedule_from_cache(
+    cache: dict[str, Any] | None,
+    tomorrow: date,
+    group_name: str = DEFAULT_GROUP,
+    all_subjects: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Reconstruct tomorrow's schedule info from cached weekly .xls grid."""
+    if not isinstance(cache, dict):
+        return None
+    cached_group = str(cache.get("group_name") or "").strip()
+    if cached_group and normalize_space(cached_group).casefold() != normalize_space(group_name).casefold():
+        return None
+
+    raw_days = cache.get("days")
+    if not isinstance(raw_days, dict) or not raw_days:
+        return None
+
+    schedule_by_day: dict[str, list[LessonSlot]] = {}
+    for day_name, raw_slots in raw_days.items():
+        if not isinstance(raw_slots, list):
+            continue
+        parsed_slots: list[LessonSlot] = []
+        for s in raw_slots:
+            if not isinstance(s, dict):
+                continue
+            parsed_slots.append(
+                LessonSlot(
+                    slot_num=int(s.get("slot_num") or 0),
+                    time_str=str(s.get("time_str") or ""),
+                    display=str(s.get("display") or ""),
+                    subjects=[str(subj) for subj in (s.get("subjects") or []) if isinstance(subj, str)],
+                )
+            )
+        schedule_by_day[str(day_name)] = parsed_slots
+
+    if not schedule_by_day:
+        return None
+
+    day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
+    subjects_tomorrow: list[str] = []
+    seen_cf: set[str] = set()
+    for slot in slots:
+        for subj in slot.subjects:
+            cf = subj.casefold()
+            if cf not in seen_cf:
+                seen_cf.add(cf)
+                subjects_tomorrow.append(subj)
+
+    return {
+        "day_name": day_name,
+        "week_header": str(cache.get("week_header") or ""),
+        "slots": slots,
+        "subjects_tomorrow": subjects_tomorrow,
+        "all_subjects": list(all_subjects or []),
+        "replacement_notes": [],
+        "replacement_title": None,
+        "from_cache": True,
     }
 
 
