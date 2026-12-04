@@ -3,15 +3,12 @@ from __future__ import annotations
 import io
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
-
-import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 try:
     import pandas as pd
@@ -106,42 +103,120 @@ def normalize_space(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def create_http_session() -> requests.Session:
-    retry = Retry(
-        total=4,
-        connect=4,
-        read=4,
-        backoff_factor=2,
-        status_forcelist=[429, 500, 502, 503, 504],
-        allowed_methods=["GET"],
-        raise_on_status=False,
-    )
-    adapter = HTTPAdapter(max_retries=retry)
-    session = requests.Session()
-    session.headers.update(REQUEST_HEADERS)
-    session.mount("https://", adapter)
-    session.mount("http://", adapter)
-    return session
+SCHEDULE_LINK_SELECTOR = 'a[href*=".xls" i], a[href*=".pdf" i]'
 
 
-HTTP_SESSION = create_http_session()
+class ScheduleBrowserSession:
+    """Headless Chromium session for loading rgkript.ru and downloading schedule files with shared cookies."""
+
+    def __init__(self, timeout_ms: int = 45_000, max_retries: int = 3) -> None:
+        self.timeout_ms = timeout_ms
+        self.max_retries = max_retries
+        self._pw: Any = None
+        self._browser: Any = None
+        self._context: Any = None
+
+    def __enter__(self) -> ScheduleBrowserSession:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:
+            raise ImportError("playwright is required to fetch rgkript.ru schedule") from exc
+
+        self._pw = sync_playwright().start()
+        self._browser = self._pw.chromium.launch(headless=True)
+        self._context = self._browser.new_context(
+            user_agent=REQUEST_HEADERS["User-Agent"],
+            locale="ru-RU",
+            ignore_https_errors=True,
+        )
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        for obj, method in (
+            (self._context, "close"),
+            (self._browser, "close"),
+            (self._pw, "stop"),
+        ):
+            if obj is not None:
+                try:
+                    getattr(obj, method)()
+                except Exception:
+                    pass
+        self._context = None
+        self._browser = None
+        self._pw = None
+
+    def fetch_page_html(self, url: str = PAGE_URL) -> str:
+        if self._context is None:
+            raise RuntimeError("ScheduleBrowserSession must be used as a context manager")
+
+        last_exc: Exception | None = None
+        for attempt in range(1, self.max_retries + 1):
+            page = self._context.new_page()
+            try:
+                try:
+                    page.goto(url, wait_until="networkidle", timeout=self.timeout_ms)
+                except Exception as goto_exc:
+                    if not page.locator(SCHEDULE_LINK_SELECTOR).count():
+                        raise goto_exc
+                page.wait_for_selector(
+                    SCHEDULE_LINK_SELECTOR,
+                    state="attached",
+                    timeout=self.timeout_ms,
+                )
+                return page.content()
+            except Exception as exc:
+                last_exc = exc
+                print(
+                    f"Warning: Playwright page load attempt {attempt}/{self.max_retries} failed for {url}: {exc}",
+                    file=sys.stderr,
+                )
+                if attempt < self.max_retries:
+                    time.sleep(2 * attempt)
+            finally:
+                try:
+                    page.close()
+                except Exception:
+                    pass
+
+        raise RuntimeError(f"Failed to load {url} via Playwright after {self.max_retries} attempts: {last_exc}")
+
+    def fetch_bytes(self, url: str) -> bytes:
+        if self._context is None:
+            raise RuntimeError("ScheduleBrowserSession must be used as a context manager")
+
+        last_exc: Exception | None = None
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                resp = self._context.request.get(url, timeout=self.timeout_ms)
+                if not resp.ok:
+                    raise RuntimeError(f"HTTP {resp.status} {resp.status_text} for {url}")
+                return resp.body()
+            except Exception as exc:
+                last_exc = exc
+                print(
+                    f"Warning: Playwright file download attempt {attempt}/{self.max_retries} failed for {url}: {exc}",
+                    file=sys.stderr,
+                )
+                if attempt < self.max_retries:
+                    time.sleep(2 * attempt)
+
+        raise RuntimeError(f"Failed to download {url} via Playwright after {self.max_retries} attempts: {last_exc}")
 
 
-def fetch_bytes(url: str, timeout: tuple[int, int] = (20, 45)) -> bytes:
-    resp = HTTP_SESSION.get(url, timeout=timeout)
-    resp.raise_for_status()
-    return resp.content
+def fetch_bytes(url: str, timeout_ms: int = 45_000) -> bytes:
+    with ScheduleBrowserSession(timeout_ms=timeout_ms) as session:
+        session.fetch_page_html(PAGE_URL)
+        return session.fetch_bytes(url)
 
 
 def fetch_schedule_page(
-    timeout: tuple[int, int] = (20, 45),
+    timeout_ms: int = 45_000,
 ) -> tuple[dict[str, str] | None, list[dict[str, str]]]:
-    """Fetch https://rgkript.ru/raspisanie-zanyatiy/ and extract .xls and replacement .pdf links."""
-    resp = HTTP_SESSION.get(PAGE_URL, timeout=timeout)
-    resp.raise_for_status()
-    if not resp.encoding or resp.encoding.lower() == "iso-8859-1":
-        resp.encoding = resp.apparent_encoding or "utf-8"
-    return parse_schedule_page(resp.text)
+    """Fetch https://rgkript.ru/raspisanie-zanyatiy/ via Playwright and extract .xls and replacement .pdf links."""
+    with ScheduleBrowserSession(timeout_ms=timeout_ms) as session:
+        html_text = session.fetch_page_html(PAGE_URL)
+    return parse_schedule_page(html_text)
 
 
 def parse_schedule_page(html_text: str) -> tuple[dict[str, str] | None, list[dict[str, str]]]:
@@ -541,69 +616,72 @@ def get_tomorrow_schedule(
       - replacement_notes: list[str]
       - replacement_title: str | None
     """
-    xls_info, pdf_links = fetch_schedule_page()
     schedule_by_day: dict[str, list[LessonSlot]] = {}
     all_subjects: list[str] = []
     week_header = ""
 
-    if xls_info:
-        xls_bytes = fetch_bytes(xls_info["url"])
-        schedule_by_day, all_subjects, week_header = parse_xls_schedule(xls_bytes, group_name)
-    if not schedule_by_day:
-        raise RuntimeError(f"Schedule .xls unavailable or missing group {group_name}")
+    with ScheduleBrowserSession() as browser_session:
+        html_text = browser_session.fetch_page_html(PAGE_URL)
+        xls_info, pdf_links = parse_schedule_page(html_text)
 
-    day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
-    slots_by_num: dict[int, LessonSlot] = {s.slot_num: s for s in slots}
+        if xls_info:
+            xls_bytes = browser_session.fetch_bytes(xls_info["url"])
+            schedule_by_day, all_subjects, week_header = parse_xls_schedule(xls_bytes, group_name)
+        if not schedule_by_day:
+            raise RuntimeError(f"Schedule .xls unavailable or missing group {group_name}")
 
-    replacement_notes: list[str] = []
-    replacement_title: str | None = None
-    extra_replacement_subjects: list[str] = []
+        day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
+        slots_by_num: dict[int, LessonSlot] = {s.slot_num: s for s in slots}
 
-    for pdf_item in pdf_links:
-        title_or_url = f"{pdf_item['title']} {pdf_item['url']}"
-        title_has_any_date = bool(re.search(r"\d{1,2}\.\d{2}\.\d{2,4}", title_or_url))
-        if title_has_any_date and not _text_matches_date(title_or_url, tomorrow):
-            continue
+        replacement_notes: list[str] = []
+        replacement_title: str | None = None
+        extra_replacement_subjects: list[str] = []
 
-        try:
-            pdf_bytes = fetch_bytes(pdf_item["url"])
-        except requests.exceptions.RequestException as exc:
-            print(f"Warning: failed to download PDF {pdf_item['url']} ({exc})", file=sys.stderr)
-            continue
-
-        headers_found, entries = parse_pdf_replacements(pdf_bytes, group_name)
-        header_blob = " ".join([pdf_item["title"], *headers_found])
-        if not _text_matches_date(header_blob, tomorrow):
-            continue
-
-        replacement_title = pdf_item["title"]
-        for entry in entries:
-            replacement_notes.append(entry.raw_line)
-            repl_subjects = [] if entry.is_cancellation else extract_subjects_from_lines([entry.replacement])
-
-            if not entry.pair_nums and not entry.is_cancellation:
-                extra_replacement_subjects.extend(repl_subjects or [entry.replacement])
+        for pdf_item in pdf_links:
+            title_or_url = f"{pdf_item['title']} {pdf_item['url']}"
+            title_has_any_date = bool(re.search(r"\d{1,2}\.\d{2}\.\d{2,4}", title_or_url))
+            if title_has_any_date and not _text_matches_date(title_or_url, tomorrow):
                 continue
 
-            for p_num in entry.pair_nums:
-                if p_num in slots_by_num:
-                    slot = slots_by_num[p_num]
-                    slot.is_replaced = True
-                    if entry.is_cancellation:
-                        slot.is_cancelled = True
-                        slot.subjects = []
-                        slot.display = f"❌ Отмена ({slot.display})"
-                    else:
-                        slot.subjects = repl_subjects or [entry.replacement]
-                        slot.display = f"🔄 {entry.replacement} (вместо: {slot.display})"
-                elif not entry.is_cancellation:
-                    slots_by_num[p_num] = LessonSlot(
-                        slot_num=p_num,
-                        time_str=f"{p_num} пара",
-                        display=f"🔄 {entry.replacement}",
-                        subjects=repl_subjects or [entry.replacement],
-                        is_replaced=True,
-                    )
+            try:
+                pdf_bytes = browser_session.fetch_bytes(pdf_item["url"])
+            except Exception as exc:
+                print(f"Warning: failed to download PDF {pdf_item['url']} ({exc})", file=sys.stderr)
+                continue
+
+            headers_found, entries = parse_pdf_replacements(pdf_bytes, group_name)
+            header_blob = " ".join([pdf_item["title"], *headers_found])
+            if not _text_matches_date(header_blob, tomorrow):
+                continue
+
+            replacement_title = pdf_item["title"]
+            for entry in entries:
+                replacement_notes.append(entry.raw_line)
+                repl_subjects = [] if entry.is_cancellation else extract_subjects_from_lines([entry.replacement])
+
+                if not entry.pair_nums and not entry.is_cancellation:
+                    extra_replacement_subjects.extend(repl_subjects or [entry.replacement])
+                    continue
+
+                for p_num in entry.pair_nums:
+                    if p_num in slots_by_num:
+                        slot = slots_by_num[p_num]
+                        slot.is_replaced = True
+                        if entry.is_cancellation:
+                            slot.is_cancelled = True
+                            slot.subjects = []
+                            slot.display = f"❌ Отмена ({slot.display})"
+                        else:
+                            slot.subjects = repl_subjects or [entry.replacement]
+                            slot.display = f"🔄 {entry.replacement} (вместо: {slot.display})"
+                    elif not entry.is_cancellation:
+                        slots_by_num[p_num] = LessonSlot(
+                            slot_num=p_num,
+                            time_str=f"{p_num} пара",
+                            display=f"🔄 {entry.replacement}",
+                            subjects=repl_subjects or [entry.replacement],
+                            is_replaced=True,
+                        )
 
     merged_slots = [slots_by_num[k] for k in sorted(slots_by_num)]
     subjects_tomorrow: list[str] = []
@@ -721,10 +799,12 @@ def build_schedule_from_cache(
 
 
 def fetch_subjects_only(group_name: str = DEFAULT_GROUP) -> list[str]:
-    """Fetch only the master subject list from rgkript.ru .xls using a short timeout."""
-    xls_info, _ = fetch_schedule_page(timeout=(8, 12))
-    if not xls_info:
-        return []
-    xls_bytes = fetch_bytes(xls_info["url"], timeout=(8, 15))
+    """Fetch only the master subject list from rgkript.ru .xls via Playwright."""
+    with ScheduleBrowserSession(timeout_ms=30_000, max_retries=2) as browser_session:
+        html_text = browser_session.fetch_page_html(PAGE_URL)
+        xls_info, _ = parse_schedule_page(html_text)
+        if not xls_info:
+            return []
+        xls_bytes = browser_session.fetch_bytes(xls_info["url"])
     _, subjects, _ = parse_xls_schedule(xls_bytes, group_name)
     return subjects
