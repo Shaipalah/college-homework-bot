@@ -533,5 +533,46 @@ class ScheduleCacheFallbackTests(unittest.TestCase):
         self.assertIn("Не удалось получить расписание", tg.sent_messages[0]["text"])
 
 
+class ClearCommandTests(unittest.TestCase):
+    def test_clear_command_marks_all_active_done_and_clears_context(self) -> None:
+        data = _base_data()
+        storage.add_or_merge_homework(data, "задача 1", subject="Физика", source_message_id=1)
+        storage.add_or_merge_homework(
+            data, "без предмета", subject=None, source_message_id=2, pending_choices=list(data["subjects"])
+        )
+        done_hw, _ = storage.add_or_merge_homework(data, "уже сделано", subject="Инженерная графи", source_message_id=3)
+        storage.mark_homework_done(data, done_hw["id"])
+        data["subject_context"] = {"subject": "Физика", "date": 1000}
+
+        tg = FakeTelegramClient(
+            [{"update_id": 10, "message": _text_msg(20, "/clear", date_ts=1050)}]
+        )
+        changed, tomorrow_req = bot.run_sync(tg, data, 123, "ТЭТ-22")
+
+        self.assertTrue(changed)
+        self.assertFalse(tomorrow_req)
+        self.assertEqual(storage.get_active_homeworks(data), [])
+        self.assertNotIn("subject_context", data)
+        for hw in data["homeworks"]:
+            self.assertEqual(hw["status"], "done")
+            self.assertIsNotNone(hw["done_at"])
+            self.assertNotIn("pending_choices", hw)
+        self.assertEqual(len(tg.sent_messages), 1)
+        self.assertIn("Все активные долги завершены (2)", tg.sent_messages[0]["text"])
+        self.assertIn("задача 1", tg.sent_messages[0]["text"])
+        self.assertIn("без предмета", tg.sent_messages[0]["text"])
+
+    def test_doneall_alias_works_when_no_active_homeworks(self) -> None:
+        data = _base_data()
+        tg = FakeTelegramClient(
+            [{"update_id": 11, "message": _text_msg(21, "/doneall@shaipalah_hw_bot", date_ts=1060)}]
+        )
+        changed, _ = bot.run_sync(tg, data, 123, "ТЭТ-22")
+
+        self.assertTrue(changed)  # last_update_id updated
+        self.assertEqual(len(tg.sent_messages), 1)
+        self.assertIn("Активных долгов нет", tg.sent_messages[0]["text"])
+
+
 if __name__ == "__main__":
     unittest.main()

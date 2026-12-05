@@ -8,6 +8,7 @@
 - **Parsing Rules:** Fetch JS-rendered `rgkript.ru` page and download `.xls`/`.pdf` via shared Playwright context; parse short-year PDF dates and filter building tags.
 
 ## Recent Changes
+- 2026-12-05: Added `/clear` (`/doneall`) command to complete all active homeworks and cleared existing homework history in `data/homework.json`.
 - 2026-12-04: Migrated `rgkript.ru` scraping and `.xls`/`.pdf` downloads to Playwright headless Chromium; limited Chromium CI install to `summary` runs.
 - 2026-12-01 (`c4cef3d`): Merged homework per subject, added `edited_message` handling, photo/document support, and `sync` isolation.
 - 2026-11-30 (`4c6bd3c`): Shifted evening `summary` schedule to Sun–Fri (`45 15 * * 0-5` UTC / 18:45 MSK).

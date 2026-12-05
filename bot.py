@@ -26,6 +26,7 @@ from storage import (
     get_active_homeworks,
     get_homework_attachments,
     load_data,
+    mark_all_homeworks_done,
     mark_homework_done,
     now_msk,
     save_data,
@@ -201,6 +202,19 @@ def _send_all_homeworks(tg: TelegramClient, chat_id: int | str, data: dict[str, 
     _send_homework_attachments(tg, chat_id, active)
 
 
+def _clear_all_homeworks(tg: TelegramClient, chat_id: int | str, data: dict[str, Any]) -> bool:
+    had_ctx = "subject_context" in data
+    completed = mark_all_homeworks_done(data)
+    if not completed:
+        tg.send_message(chat_id, "🎉 Активных долгов нет — завершать нечего.")
+        return had_ctx
+    lines = [f"🧹 <b>Все активные долги завершены ({len(completed)}):</b>"] + [
+        _format_hw_line(hw) for hw in completed
+    ]
+    tg.send_message(chat_id, "\n".join(lines))
+    return True
+
+
 def _send_help(tg: TelegramClient, chat_id: int | str) -> None:
     msg = (
         "<b>Бот учёта домашних заданий</b>\n\n"
@@ -209,6 +223,7 @@ def _send_help(tg: TelegramClient, chat_id: int | str) -> None:
         "• Отправь текст, фото или документ (PDF, DOCX и т.д.) — при необходимости пришлю кнопки выбора предмета.\n"
         "• Редактирование сообщения автоматически обновляет задание.\n"
         "• /all — список всех невыполненных заданий.\n"
+        "• /clear (или /doneall) — завершить и очистить все активные долги.\n"
         "• /tomorrow — расписание на завтра с учётом замен и долги по завтрашним парам."
     )
     tg.send_message(chat_id, msg)
@@ -408,7 +423,7 @@ def _coalesce_updates(
             continue
 
         cmd = raw_text.split()[0].split("@")[0].lower() if raw_text.startswith("/") else ""
-        if cmd in {"/start", "/help", "/all", "/tomorrow"}:
+        if cmd in {"/start", "/help", "/all", "/tomorrow", "/clear", "/doneall"}:
             events.append({"kind": "command", "cmd": cmd, "chat_id": chat_id})
             continue
 
@@ -656,6 +671,9 @@ def run_sync(
                 _send_help(tg, chat_id)
             elif cmd == "/all":
                 _send_all_homeworks(tg, chat_id, data)
+            elif cmd in {"/clear", "/doneall"}:
+                if _clear_all_homeworks(tg, chat_id, data):
+                    data_changed = True
             elif cmd == "/tomorrow":
                 tomorrow_requested = True
             continue

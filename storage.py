@@ -447,6 +447,20 @@ def mark_homework_done(data: dict[str, Any], hw_id: str) -> tuple[dict[str, Any]
     return hw, True
 
 
+def mark_all_homeworks_done(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Mark all active homeworks as done and clear active subject context. Returns completed items."""
+    completed: list[dict[str, Any]] = []
+    done_at = now_msk().isoformat(timespec="seconds")
+    for hw in data.get("homeworks", []):
+        if hw.get("status") == "active":
+            hw["status"] = "done"
+            hw["done_at"] = done_at
+            hw.pop("pending_choices", None)
+            completed.append(hw)
+    data.pop("subject_context", None)
+    return completed
+
+
 def _score_subject_match(query: str, candidate: str) -> float:
     q = normalize_text(query)
     c = normalize_text(candidate)
