@@ -1,5 +1,5 @@
 {
-  "last_update_id": 216089704,
+  "last_update_id": 216089708,
   "subjects": [
     "Инженерная графи",
     "Иностранный язык",
@@ -12,7 +12,81 @@
     "Теория электриче",
     "Физкультура"
   ],
-  "homeworks": [],
+  "homeworks": [
+    {
+      "id": "1",
+      "subject": "Материаловедение",
+      "text": "КВ Пр6\n1) Опишите принцип действия полупроводникового выпрямительного диода\n2) Опишете принцип действия биполярного транзистора\n3) Опишите принцип действия полевого транзистора\n4) Запишите разновидности корпусов диодов\n5) Запишите разновидности корпусов транзисторов",
+      "status": "active",
+      "created_at": "2026-12-05T20:20:52+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 109,
+          "text": "КВ Пр6\n1) Опишите принцип действия полупроводникового выпрямительного диода\n2) Опишете принцип действия биполярного транзистора\n3) Опишите принцип действия полевого транзистора\n4) Запишите разновидности корпусов диодов\n5) Запишите разновидности корпусов транзисторов",
+          "attachment": null
+        }
+      ],
+      "attachments": []
+    },
+    {
+      "id": "2",
+      "subject": "Инженерная графи",
+      "text": "кинуть агенту, пересоберет структуры и все заполнит рукописным курсивом",
+      "status": "active",
+      "created_at": "2026-12-05T20:20:52+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 110,
+          "text": "кинуть агенту, пересоберет структуры и все заполнит рукописным курсивом",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAANuaxRDwTgl4B4KFeAtjj2QWr-aPf0AAsuhAAIhxaFIiXUjeHaRylM9BA",
+            "file_name": "Отсканированные_документы_2_compressed.pdf"
+          },
+          "media_group_id": "14371921416542418"
+        },
+        {
+          "message_id": 111,
+          "text": "",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAANvaxRDwa0OA-LN3bkWyQvO8KNmRuAAAs2hAAIhxaFIdfiy3p2wU2s9BA",
+            "file_name": "ОП.06 Инженерная графика_compressed.pdf"
+          },
+          "media_group_id": "14371921416542418"
+        },
+        {
+          "message_id": 112,
+          "text": "",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAANwaxRDwSd21ebnorZ9gjcd1fq4WTkAAsyhAAIhxaFIgaiRAo4h19U9BA",
+            "file_name": "Отсканированные документы_compressed.pdf"
+          },
+          "media_group_id": "14371921416542418"
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAANuaxRDwTgl4B4KFeAtjj2QWr-aPf0AAsuhAAIhxaFIiXUjeHaRylM9BA",
+          "file_name": "Отсканированные_документы_2_compressed.pdf"
+        },
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAANvaxRDwa0OA-LN3bkWyQvO8KNmRuAAAs2hAAIhxaFIdfiy3p2wU2s9BA",
+          "file_name": "ОП.06 Инженерная графика_compressed.pdf"
+        },
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAANwaxRDwSd21ebnorZ9gjcd1fq4WTkAAsyhAAIhxaFIgaiRAo4h19U9BA",
+          "file_name": "Отсканированные документы_compressed.pdf"
+        }
+      ]
+    }
+  ],
   "schedule_cache": {
     "group_name": "ТЭТ-22",
     "week_header": "учебных занятий на 1 семестр 2026 - 2027 уч.года с 01.12.26 г. (нижняя неделя)",
@@ -183,5 +257,9 @@
         }
       ]
     }
+  },
+  "subject_context": {
+    "subject": "Инженерная графи",
+    "date": 1796490177
   }
 }
