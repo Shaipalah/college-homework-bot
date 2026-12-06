@@ -1,5 +1,5 @@
 {
-  "last_update_id": 216089709,
+  "last_update_id": 216089712,
   "subjects": [
     "Инженерная графи",
     "Иностранный язык",
@@ -66,6 +66,15 @@
             "file_name": "Отсканированные документы_compressed.pdf"
           },
           "media_group_id": "14371921416542418"
+        },
+        {
+          "message_id": 118,
+          "text": "",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAN2axWjOV1SiufL-B7dVd-PVveGLFMAAkwuaxshxbFIqKWWGTgRJgwBAAMCAAN5AAM9BA",
+            "file_name": null
+          }
         }
       ],
       "attachments": [
@@ -83,6 +92,11 @@
           "type": "document",
           "file_id": "BQACAgIAAxkBAANwaxRDwSd21ebnorZ9gjcd1fq4WTkAAsyhAAIhxaFIgaiRAo4h19U9BA",
           "file_name": "Отсканированные документы_compressed.pdf"
+        },
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAN2axWjOV1SiufL-B7dVd-PVveGLFMAAkwuaxshxbFIqKWWGTgRJgwBAAMCAAN5AAM9BA",
+          "file_name": null
         }
       ]
     },
@@ -275,7 +289,7 @@
     }
   },
   "subject_context": {
-    "subject": "Основы электронн",
-    "date": 1796561978
+    "subject": "Инженерная графи",
+    "date": 1796580153
   }
 }
