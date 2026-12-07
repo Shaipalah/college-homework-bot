@@ -246,29 +246,22 @@ class AlbumGroupingTests(unittest.TestCase):
         self.assertEqual(hw["text"], "Фото (3 шт.)")
         self.assertEqual(len(hw["attachments"]), 3)
         self.assertEqual(len(tg1.sent_messages), 1)
-        self.assertIsNotNone(tg1.sent_messages[0]["reply_markup"])
+        prompt_msg = tg1.sent_messages[0]
+        self.assertIn(f"/set_{hw['id']}_4", prompt_msg["text"])
+        self.assertIn("keyboard", prompt_msg["reply_markup"])
 
         hw_id = hw["id"]
         tg2 = FakeTelegramClient(
-            [
-                {
-                    "update_id": 4,
-                    "callback_query": {
-                        "id": "cq1",
-                        "from": {"id": 123},
-                        "data": f"s:{hw_id}:3",
-                        "message": {"chat": {"id": 123}, "message_id": 500},
-                    },
-                }
-            ]
+            [{"update_id": 4, "message": _text_msg(23, f"📚 #{hw_id}: Физика", date_ts=1010)}]
         )
         bot.run_sync(tg2, data, 123, "ТЭТ-22")
 
         self.assertEqual(len(data["homeworks"]), 1)
         self.assertEqual(data["homeworks"][0]["subject"], "Физика")
         self.assertEqual(len(data["homeworks"][0]["attachments"]), 3)
-        self.assertEqual(len(tg2.edited_texts), 1)
-        self.assertIn("Физика", tg2.edited_texts[0]["text"])
+        self.assertEqual(len(tg2.sent_messages), 1)
+        self.assertIn("Физика", tg2.sent_messages[0]["text"])
+        self.assertEqual(tg2.sent_messages[0]["reply_markup"], {"remove_keyboard": True})
 
     def test_edited_message_on_existing_album_item_moves_entire_album(self) -> None:
         data = _base_data()
@@ -437,8 +430,10 @@ class TomorrowAndLegacyTests(unittest.TestCase):
         _, tomorrow_requested = bot.run_sync(tg, data, 123, "ТЭТ-22")
         self.assertTrue(tomorrow_requested)
 
-        with patch.object(bot, "now_msk", return_value=fake_now), patch.object(
-            bot, "get_tomorrow_schedule", side_effect=RuntimeError("down")
+        with (
+            patch.object(bot, "now_msk", return_value=fake_now),
+            patch.object(bot, "fetch_shared_schedule_data", return_value=None),
+            patch.object(bot, "get_tomorrow_schedule", side_effect=RuntimeError("down")),
         ):
             bot.send_tomorrow_summary(tg, data, 123, "ТЭТ-22")
 
@@ -493,8 +488,10 @@ class ScheduleCacheFallbackTests(unittest.TestCase):
             }
 
             tg1 = FakeTelegramClient()
-            with patch.object(bot, "now_msk", return_value=fake_now), patch.object(
-                bot, "get_tomorrow_schedule", return_value=live_info
+            with (
+                patch.object(bot, "now_msk", return_value=fake_now),
+                patch.object(bot, "fetch_shared_schedule_data", return_value=None),
+                patch.object(bot, "get_tomorrow_schedule", return_value=live_info),
             ):
                 changed = bot.send_tomorrow_summary(tg1, data, 123, "ТЭТ-22")
 
@@ -507,8 +504,10 @@ class ScheduleCacheFallbackTests(unittest.TestCase):
             # Reload from disk and simulate rgkript.ru outage
             reloaded = storage.load_data(path)
             tg2 = FakeTelegramClient()
-            with patch.object(bot, "now_msk", return_value=fake_now), patch.object(
-                bot, "get_tomorrow_schedule", side_effect=RuntimeError("rgkript.ru timeout")
+            with (
+                patch.object(bot, "now_msk", return_value=fake_now),
+                patch.object(bot, "fetch_shared_schedule_data", return_value=None),
+                patch.object(bot, "get_tomorrow_schedule", side_effect=RuntimeError("rgkript.ru timeout")),
             ):
                 bot.send_tomorrow_summary(tg2, reloaded, 123, "ТЭТ-22")
 
@@ -523,8 +522,10 @@ class ScheduleCacheFallbackTests(unittest.TestCase):
         data = _base_data()
         fake_now = datetime(2026, 12, 3, 18, 45, tzinfo=storage.MSK_TZ)
         tg = FakeTelegramClient()
-        with patch.object(bot, "now_msk", return_value=fake_now), patch.object(
-            bot, "get_tomorrow_schedule", side_effect=OSError("network unreachable")
+        with (
+            patch.object(bot, "now_msk", return_value=fake_now),
+            patch.object(bot, "fetch_shared_schedule_data", return_value=None),
+            patch.object(bot, "get_tomorrow_schedule", side_effect=OSError("network unreachable")),
         ):
             changed = bot.send_tomorrow_summary(tg, data, 123, "ТЭТ-22")
 
@@ -572,6 +573,293 @@ class ClearCommandTests(unittest.TestCase):
         self.assertTrue(changed)  # last_update_id updated
         self.assertEqual(len(tg.sent_messages), 1)
         self.assertIn("Активных долгов нет", tg.sent_messages[0]["text"])
+
+
+class LegacyCallbackTests(unittest.TestCase):
+    def test_legacy_inline_callbacks_still_work_and_prune_stale_buttons(self) -> None:
+        data = _base_data()
+        hw1, _ = storage.add_or_merge_homework(data, "задача 1", subject=None, source_message_id=1)
+        hw2, _ = storage.add_or_merge_homework(data, "задача 2", subject="Инженерная графи", source_message_id=2)
+        orig_markup = {
+            "inline_keyboard": [
+                [{"text": "Done 2", "callback_data": f"d:{hw2['id']}"}],
+                [{"text": "Done missing", "callback_data": "d:999"}],
+            ]
+        }
+        tg = FakeTelegramClient(
+            [
+                {
+                    "update_id": 1,
+                    "callback_query": {
+                        "id": "cq1",
+                        "from": {"id": 123},
+                        "data": f"s:{hw1['id']}:3",
+                        "message": {"chat": {"id": 123}, "message_id": 500},
+                    },
+                },
+                {
+                    "update_id": 2,
+                    "callback_query": {
+                        "id": "cq2",
+                        "from": {"id": 123},
+                        "data": f"d:{hw2['id']}",
+                        "message": {"chat": {"id": 123}, "message_id": 501, "reply_markup": orig_markup},
+                    },
+                },
+                {
+                    "update_id": 3,
+                    "callback_query": {
+                        "id": "cq3",
+                        "from": {"id": 123},
+                        "data": "d:999",
+                        "message": {"chat": {"id": 123}, "message_id": 501, "reply_markup": orig_markup},
+                    },
+                },
+            ]
+        )
+        changed, _ = bot.run_sync(tg, data, 123, "ТЭТ-22")
+
+        self.assertTrue(changed)
+        self.assertEqual(hw1["subject"], "Физика")
+        self.assertEqual(hw2["status"], "done")
+        self.assertEqual(len(tg.edited_texts), 1)
+        self.assertEqual(len(tg.edited_markups), 1)
+        self.assertEqual(tg.edited_markups[0]["reply_markup"], {"inline_keyboard": []})
+
+
+class ReliableDoneAndSubjectCommandTests(unittest.TestCase):
+    def test_done_reply_button_and_commands_mark_done_without_creating_homework(self) -> None:
+        data = _base_data()
+        hw1, _ = storage.add_or_merge_homework(data, "лаба 1", subject="Физика", source_message_id=1)
+        hw2, _ = storage.add_or_merge_homework(data, "чертёж", subject="Инженерная графи", source_message_id=2)
+        hw3, _ = storage.add_or_merge_homework(data, "матрицы", subject="Математические м", source_message_id=3)
+        hw4, _ = storage.add_or_merge_homework(data, "диоды", subject="Основы электронн", source_message_id=4)
+
+        tg = FakeTelegramClient(
+            [
+                {"update_id": 10, "message": _text_msg(100, f"✅ Сделано #{hw1['id']}: Физика")},
+                {"update_id": 11, "message": _text_msg(101, f"/done_{hw2['id']}@shaipalah_hw_bot")},
+                {"update_id": 12, "message": _text_msg(102, f"/done {hw3['id']}")},
+                {"update_id": 13, "message": _text_msg(103, "/done Основы электронн")},
+            ]
+        )
+        changed, _ = bot.run_sync(tg, data, 123, "ТЭТ-22")
+
+        self.assertTrue(changed)
+        self.assertEqual(len(data["homeworks"]), 4)
+        self.assertEqual(storage.get_active_homeworks(data), [])
+        self.assertEqual(len(tg.sent_messages), 1)
+        self.assertIn("Отмечено выполненным", tg.sent_messages[0]["text"])
+        self.assertEqual(tg.sent_messages[0]["reply_markup"], {"remove_keyboard": True})
+
+        # /start done_<id> and bare /done
+        hw5, _ = storage.add_or_merge_homework(data, "задача 5", subject="Физика", source_message_id=5)
+        tg2 = FakeTelegramClient(
+            [
+                {"update_id": 14, "message": _text_msg(104, f"/start done_{hw5['id']}")},
+                {"update_id": 15, "message": _text_msg(105, "/done")},
+            ]
+        )
+        bot.run_sync(tg2, data, 123, "ТЭТ-22")
+        self.assertEqual(hw5["status"], "done")
+        self.assertEqual(len(data["homeworks"]), 5)
+        self.assertEqual(len(tg2.sent_messages), 2)
+        self.assertIn("Укажи номер или предмет", tg2.sent_messages[0]["text"])
+        self.assertIn("Отмечено выполненным", tg2.sent_messages[1]["text"])
+
+    def test_set_command_assigns_subject_and_all_uses_reply_keyboard(self) -> None:
+        data = _base_data()
+        tg1 = FakeTelegramClient(
+            [{"update_id": 1, "message": _photo_msg(10, "p1", date_ts=1000)}]
+        )
+        bot.run_sync(tg1, data, 123, "ТЭТ-22")
+        hw = data["homeworks"][0]
+        self.assertIsNone(hw["subject"])
+        self.assertIn(f"/set_{hw['id']}_4", tg1.sent_messages[0]["text"])
+
+        tg2 = FakeTelegramClient(
+            [{"update_id": 2, "message": _text_msg(11, f"/set_{hw['id']}_4@shaipalah_hw_bot", date_ts=1010)}]
+        )
+        bot.run_sync(tg2, data, 123, "ТЭТ-22")
+        self.assertEqual(hw["subject"], "Физика")
+        self.assertEqual(tg2.sent_messages[0]["reply_markup"], {"remove_keyboard": True})
+
+        tg3 = FakeTelegramClient(
+            [{"update_id": 3, "message": _text_msg(12, "/all", date_ts=1020)}]
+        )
+        bot.run_sync(tg3, data, 123, "ТЭТ-22")
+        self.assertEqual(len(tg3.sent_messages), 1)
+        self.assertIn(f"/done_{hw['id']}", tg3.sent_messages[0]["text"])
+        self.assertIn("keyboard", tg3.sent_messages[0]["reply_markup"])
+        self.assertEqual(len(tg3.sent_photos), 1)
+        self.assertIn(f"/done_{hw['id']}", tg3.sent_photos[0]["caption"])
+        self.assertIsNone(tg3.sent_photos[0]["reply_markup"])
+
+
+class ReplacementResolutionAndCooperationTests(unittest.TestCase):
+    def test_extract_subjects_ignores_teacher_with_room(self) -> None:
+        self.assertEqual(schedule_parser.extract_subjects_from_lines(["Самойлова Т.А. 113"]), [])
+        self.assertEqual(schedule_parser.extract_subjects_from_lines(["Самойлова Т.А. а.113"]), [])
+
+    def test_apply_replacements_resolves_teacher_handles_bz_and_preserves_room_only(self) -> None:
+        slots = [
+            schedule_parser.LessonSlot(1, "08.00-09.30", "Математические м (а.234)", ["Математические м"]),
+            schedule_parser.LessonSlot(4, "13.30-15.00", "Основы финансово (а.134)", ["Основы финансово"]),
+            schedule_parser.LessonSlot(5, "15.10-16.40", "Основы электронн (а.113)", ["Основы электронн"]),
+        ]
+        entries = [
+            {
+                "pair_nums": [1],
+                "scheduled": "Иванов И.И.",
+                "replacement": "а.204",
+                "raw_line": "1п: Иванов И.И. → а.204",
+                "is_cancellation": False,
+                "subjects": [],
+            },
+            {
+                "pair_nums": [4],
+                "scheduled": "Шибаева Н.А.",
+                "replacement": "Самойлова Т.А. 113",
+                "raw_line": "4п: Шибаева Н.А. → Самойлова Т.А. 113",
+                "is_cancellation": False,
+                "subjects": [],
+            },
+            {
+                "pair_nums": [5],
+                "scheduled": "Самойлова Т.А.",
+                "replacement": "б/з",
+                "raw_line": "5п: Самойлова Т.А. → б/з",
+                "is_cancellation": True,
+                "subjects": [],
+            },
+        ]
+        teachers = {"Самойлова Т.А.": ["Основы электронн"]}
+
+        merged, subjects_tomorrow, notes = schedule_parser.apply_replacements_to_slots(
+            slots, entries, teachers=teachers
+        )
+        self.assertEqual(len(notes), 3)
+        self.assertEqual(merged[0].subjects, ["Математические м"])  # preserved on room-only
+        self.assertEqual(merged[1].subjects, ["Основы электронн"])  # resolved via teacher
+        self.assertIn("Основы электронн — Самойлова Т.А. 113", merged[1].display)
+        self.assertTrue(merged[2].is_cancelled)
+        self.assertEqual(merged[2].subjects, [])
+        self.assertIn("❌ Отмена", merged[2].display)
+        self.assertEqual(subjects_tomorrow, ["Математические м", "Основы электронн"])
+
+    def test_shared_data_used_in_sync_and_summary_fallback_and_merged_when_live_lacks_pdf(self) -> None:
+        data = _base_data()
+        storage.add_or_merge_homework(data, "конспект диодов", subject="Основы электронн", source_message_id=1)
+        storage.add_or_merge_homework(data, "бюджет", subject="Основы финансово", source_message_id=2)
+
+        # 2026-12-06 is Sunday -> tomorrow is 2026-12-07 (Monday)
+        fake_now = datetime(2026, 12, 6, 18, 45, tzinfo=storage.MSK_TZ)
+        shared_payload = {
+            "schema_version": 1,
+            "group_name": "ТЭТ-22",
+            "updated_at": "2026-12-06T18:15:00+03:00",
+            "xls": {
+                "week_header": "Неделя 01.12.2026",
+                "subjects": ["Основы финансово", "Основы электронн"],
+                "days": {
+                    "Понедельник": [
+                        {
+                            "slot_num": 4,
+                            "time_str": "13.30-15.00",
+                            "display": "Основы финансово (а.134)",
+                            "subjects": ["Основы финансово"],
+                        },
+                        {
+                            "slot_num": 5,
+                            "time_str": "15.10-16.40",
+                            "display": "Основы электронн (а.113)",
+                            "subjects": ["Основы электронн"],
+                        },
+                    ]
+                },
+                "teachers": {"Самойлова Т.А.": ["Основы электронн"]},
+                "other_teachers": {},
+            },
+            "replacements": {
+                "2026-12-07": {
+                    "date": "2026-12-07",
+                    "title": "ЗАМЕНЫ на 07.12.2026 г.",
+                    "entries": [
+                        {
+                            "pair_nums": [4],
+                            "scheduled": "Шибаева Н.А.",
+                            "replacement": "Самойлова Т.А. 113",
+                            "raw_line": "4п: Шибаева Н.А. → Самойлова Т.А. 113",
+                            "is_cancellation": False,
+                            "subjects": [],
+                        },
+                        {
+                            "pair_nums": [5],
+                            "scheduled": "Самойлова Т.А.",
+                            "replacement": "б/з",
+                            "raw_line": "5п: Самойлова Т.А. → б/з",
+                            "is_cancellation": True,
+                            "subjects": [],
+                        },
+                    ],
+                }
+            },
+        }
+
+        # 1) sync /tomorrow (allow_live_fetch=False) uses shared data directly
+        tg_sync = FakeTelegramClient()
+        with (
+            patch.object(bot, "now_msk", return_value=fake_now),
+            patch.object(bot, "fetch_shared_schedule_data", return_value=shared_payload),
+            patch.object(bot, "get_tomorrow_schedule", side_effect=AssertionError("Playwright must not run in sync")),
+        ):
+            changed = bot.send_tomorrow_summary(tg_sync, data, 123, "ТЭТ-22", allow_live_fetch=False)
+
+        self.assertTrue(changed)
+        msg_text = tg_sync.sent_messages[0]["text"]
+        self.assertIn(bot.SHARED_FALLBACK_NOTICE, msg_text)
+        self.assertIn("Основы электронн — Самойлова Т.А. 113", msg_text)
+        self.assertIn("❌ Отмена", msg_text)
+        self.assertIn("конспект диодов", msg_text)
+        self.assertNotIn("бюджет", msg_text)  # replaced away on Monday!
+        self.assertIn("keyboard", tg_sync.sent_messages[0]["reply_markup"])
+
+        # 2) summary mode: live fetch succeeds WITHOUT replacements -> merges shared replacements
+        live_no_pdf = {
+            "day_name": "Понедельник",
+            "week_header": "Неделя 01.12.2026",
+            "slots": [
+                schedule_parser.LessonSlot(4, "13.30-15.00", "Основы финансово (а.134)", ["Основы финансово"]),
+                schedule_parser.LessonSlot(5, "15.10-16.40", "Основы электронн (а.113)", ["Основы электронн"]),
+            ],
+            "subjects_tomorrow": ["Основы финансово", "Основы электронн"],
+            "all_subjects": ["Основы финансово", "Основы электронн"],
+            "replacement_notes": [],
+            "replacement_title": None,
+            "schedule_by_day": {
+                "Понедельник": [
+                    schedule_parser.LessonSlot(4, "13.30-15.00", "Основы финансово (а.134)", ["Основы финансово"]),
+                    schedule_parser.LessonSlot(5, "15.10-16.40", "Основы электронн (а.113)", ["Основы электронн"]),
+                ]
+            },
+            "teachers": {"Самойлова Т.А.": ["Основы электронн"]},
+            "other_teachers": {},
+            "replacements_by_date": {},
+        }
+        tg_merge = FakeTelegramClient()
+        with (
+            patch.object(bot, "now_msk", return_value=fake_now),
+            patch.object(bot, "fetch_shared_schedule_data", return_value=shared_payload),
+            patch.object(bot, "get_tomorrow_schedule", return_value=live_no_pdf),
+        ):
+            bot.send_tomorrow_summary(tg_merge, data, 123, "ТЭТ-22", allow_live_fetch=True)
+
+        merge_text = tg_merge.sent_messages[0]["text"]
+        self.assertNotIn(bot.SHARED_FALLBACK_NOTICE, merge_text)
+        self.assertIn("ЗАМЕНЫ на 07.12.2026 г.", merge_text)
+        self.assertIn("Основы электронн — Самойлова Т.А. 113", merge_text)
+        self.assertIn("конспект диодов", merge_text)
+        self.assertNotIn("бюджет", merge_text)
 
 
 if __name__ == "__main__":

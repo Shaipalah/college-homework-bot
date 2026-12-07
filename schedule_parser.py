@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 import io
+import json
+import os
 import re
 import sys
 import time
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
+
+try:
+    import requests
+except ImportError:  # pragma: no cover - optional in minimal test environments
+    requests = None  # type: ignore[assignment]
 
 try:
     import pandas as pd
@@ -27,6 +34,8 @@ except ImportError:  # pragma: no cover - optional in minimal test environments
 
 PAGE_URL = "https://rgkript.ru/raspisanie-zanyatiy/"
 DEFAULT_GROUP = "ТЭТ-22"
+SCHEDULE_BOT_DATA_API_URL = "https://api.github.com/repos/Shaipalah/college-schedule-bot/contents/schedule_data.json"
+SCHEDULE_BOT_DATA_RAW_URL = "https://raw.githubusercontent.com/Shaipalah/college-schedule-bot/main/schedule_data.json"
 
 DAYS_OF_WEEK = [
     "Понедельник",
@@ -64,18 +73,25 @@ _TEACHER_ONLY_RE = re.compile(
     r"^[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ]\.[А-ЯЁ]\.?)"
     r"(?:\s*[,/]\s*[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ]\.[А-ЯЁ]\.?))*$"
 )
+_TEACHER_WITH_ROOM_RE = re.compile(
+    r"^[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ]\.[А-ЯЁ]\.?)"
+    r"(?:\s*[,/]\s*[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ]\.[А-ЯЁ]\.?))*"
+    r"(?:\s+(?:а\.?\s*[\w./-]+|каб\.?\s*[\w./-]+|ауд\.?\s*[\w./-]+|с/з|а/к\s*\d+|\d{2,3}[а-яА-Я]?))*$",
+    re.IGNORECASE,
+)
 _ROOM_ONLY_RE = re.compile(
     r"^(?:а\.?\s*[\w./-]+|к\.?\s*\d+|[\w.-]+/к\.?\s*\d+|каб\.?\s*[\w./-]+|ауд\.?\s*[\w./-]+|"
     r"с/з|спорт\.?\s*зал|акт\.?\s*зал|\d{2,3}[а-яА-Я]?)$",
     re.IGNORECASE,
 )
 _MARKER_ONLY_RE = re.compile(
-    r"^(?:нет|отмена|снята|снято|[-–—]+|числ\.?|знам\.?|числитель|знаменатель|"
+    r"^(?:нет|отмена|снята|снято|б[./\\]з|без\s+замены|[-–—]+|числ\.?|знам\.?|числитель|знаменатель|"
     r"[12I]{1,2}\s*п/?г\.?|[12]\s*нед\.?)$",
     re.IGNORECASE,
 )
 _CANCEL_WORDS_RE = re.compile(
-    r"^(?:нет|отмена|отменена|отменено|снята|снято|[-–—]+)$",
+    r"^(?:нет|нет\s+пары|отмена|отменена|отменено|снята|снято|пара\s+снята|пара\s+отменена|"
+    r"занятий\s+нет|б\s*[./\\]\s*з\.?|без\s+замен[ыа]?|[-–—]+)$",
     re.IGNORECASE,
 )
 
@@ -97,6 +113,7 @@ class ReplacementEntry:
     replacement: str
     raw_line: str
     is_cancellation: bool = False
+    subjects: list[str] = field(default_factory=list)
 
 
 def normalize_space(text: str) -> str:
@@ -303,7 +320,12 @@ def _clean_subject_fragment(raw: str) -> str:
     text = normalize_space(raw)
     if not text:
         return ""
-    if _ROOM_ONLY_RE.match(text) or _TEACHER_ONLY_RE.match(text) or _MARKER_ONLY_RE.match(text):
+    if (
+        _ROOM_ONLY_RE.match(text)
+        or _TEACHER_ONLY_RE.match(text)
+        or _TEACHER_WITH_ROOM_RE.match(text)
+        or _MARKER_ONLY_RE.match(text)
+    ):
         return ""
 
     # Remove parenthesized room tags like "(а.204)" or "(с/з)"
@@ -327,7 +349,12 @@ def _clean_subject_fragment(raw: str) -> str:
 
     if not text or len(text) < 2:
         return ""
-    if _ROOM_ONLY_RE.match(text) or _TEACHER_ONLY_RE.match(text) or _MARKER_ONLY_RE.match(text):
+    if (
+        _ROOM_ONLY_RE.match(text)
+        or _TEACHER_ONLY_RE.match(text)
+        or _TEACHER_WITH_ROOM_RE.match(text)
+        or _MARKER_ONLY_RE.match(text)
+    ):
         return ""
     if text.isdigit():
         return ""
@@ -342,7 +369,12 @@ def extract_subjects_from_lines(lines: list[str]) -> list[str]:
         line = normalize_space(raw_line)
         if not line:
             continue
-        if _ROOM_ONLY_RE.match(line) or _TEACHER_ONLY_RE.match(line) or _MARKER_ONLY_RE.match(line):
+        if (
+            _ROOM_ONLY_RE.match(line)
+            or _TEACHER_ONLY_RE.match(line)
+            or _TEACHER_WITH_ROOM_RE.match(line)
+            or _MARKER_ONLY_RE.match(line)
+        ):
             continue
         for part in re.split(r"\s*/\s*", line):
             cleaned = _clean_subject_fragment(part)
@@ -473,8 +505,28 @@ def _clean_table_cell(cell: Any) -> str:
 
 
 def _parse_pair_numbers(pair_text: str) -> list[int]:
-    nums = [int(n) for n in re.findall(r"\d+", pair_text)]
-    return [n for n in nums if 1 <= n <= 8]
+    """Extract and expand pair numbers (e.g. '4п', '1-3', '1, 2') clamped to 1..8."""
+    nums: list[int] = []
+    seen: set[int] = set()
+    for match in re.finditer(r"(\d+)\s*[-–—]\s*(\d+)|(\d+)", pair_text):
+        if match.group(1) and match.group(2):
+            start, end = int(match.group(1)), int(match.group(2))
+            if 1 <= start <= end <= 8:
+                for n in range(start, end + 1):
+                    if n not in seen:
+                        seen.add(n)
+                        nums.append(n)
+                continue
+            for n in (start, end):
+                if 1 <= n <= 8 and n not in seen:
+                    seen.add(n)
+                    nums.append(n)
+        elif match.group(3):
+            n = int(match.group(3))
+            if 1 <= n <= 8 and n not in seen:
+                seen.add(n)
+                nums.append(n)
+    return nums
 
 
 def parse_pdf_replacements(
@@ -495,7 +547,7 @@ def parse_pdf_replacements(
             page_text = page.extract_text() or ""
             for raw_line in page_text.splitlines():
                 line = normalize_space(raw_line)
-                if ("замены" in line.lower() or re.search(r"\d{2}\.\d{2}\.\d{4}", line)) and line not in headers_found:
+                if ("замены" in line.lower() or re.search(r"\d{1,2}\.\d{2}\.\d{2,4}", line)) and line not in headers_found:
                     if not group_pattern.search(line):
                         headers_found.append(line)
 
@@ -532,6 +584,7 @@ def parse_pdf_replacements(
                         replacement = " ".join(rest)
                         pair_nums = _parse_pair_numbers(pair)
                         is_cancel = bool(_CANCEL_WORDS_RE.match(normalize_space(replacement)))
+                        subjs = [] if is_cancel else extract_subjects_from_lines([replacement])
                         raw_line = f"{pair}: {scheduled} → {replacement}"
                         entries.append(
                             ReplacementEntry(
@@ -540,19 +593,25 @@ def parse_pdf_replacements(
                                 replacement=replacement,
                                 raw_line=raw_line,
                                 is_cancellation=is_cancel,
+                                subjects=subjs,
                             )
                         )
                     else:
                         joined = " | ".join(parts)
                         pair_nums = _parse_pair_numbers(parts[0])
-                        is_cancel = any(_CANCEL_WORDS_RE.match(p) for p in parts[1:])
+                        repl_part = parts[-1]
+                        is_cancel = any(_CANCEL_WORDS_RE.match(normalize_space(p)) for p in parts[1:]) or (
+                            len(parts) == 1 and bool(_CANCEL_WORDS_RE.match(normalize_space(repl_part)))
+                        )
+                        subjs = [] if is_cancel else extract_subjects_from_lines([repl_part])
                         entries.append(
                             ReplacementEntry(
                                 pair_nums=pair_nums,
                                 scheduled="",
-                                replacement=parts[-1],
+                                replacement=repl_part,
                                 raw_line=joined,
                                 is_cancellation=is_cancel,
+                                subjects=subjs,
                             )
                         )
 
@@ -562,13 +621,23 @@ def parse_pdf_replacements(
                     if group_pattern.search(line):
                         without_group = group_pattern.sub("", line, count=1).strip(" |:-")
                         pair_nums = _parse_pair_numbers(without_group[:6])
+                        is_cancel = bool(
+                            _CANCEL_WORDS_RE.match(normalize_space(without_group))
+                            or re.search(
+                                r"\b(?:б\s*[./\\]\s*з\.?|без\s+замен[ыа]?|отмен\w*|нет\s+пары)\b",
+                                without_group,
+                                re.IGNORECASE,
+                            )
+                        )
+                        subjs = [] if is_cancel else extract_subjects_from_lines([without_group])
                         entries.append(
                             ReplacementEntry(
                                 pair_nums=pair_nums,
                                 scheduled="",
                                 replacement=without_group,
                                 raw_line=without_group or line,
-                                is_cancellation="нет" in without_group.lower() or "отмен" in without_group.lower(),
+                                is_cancellation=is_cancel,
+                                subjects=subjs,
                             )
                         )
 
@@ -610,86 +679,268 @@ def _find_day_slots(schedule_by_day: dict[str, list[LessonSlot]], target_weekday
     return expected_name, []
 
 
-def get_tomorrow_schedule(
-    tomorrow: date,
+def _normalize_teacher_key(name: str) -> str:
+    return re.sub(r"[^\w\s]", " ", name.casefold().replace("ё", "е")).strip()
+
+
+def _parse_teacher_tokens(name: str) -> tuple[str, str]:
+    cleaned = _normalize_teacher_key(name)
+    tokens = cleaned.split()
+    if not tokens:
+        return "", ""
+    surname = tokens[0]
+    initials = "".join(t[0] for t in tokens[1:] if t)
+    return surname, initials
+
+
+def parse_xls_teachers(
+    xls_bytes: bytes,
     group_name: str = DEFAULT_GROUP,
-) -> dict[str, Any]:
+    group_subjects: list[str] | None = None,
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Extract teacher -> subjects mappings from the 'Преподаватели' sheet if present."""
+    if pd is None:
+        return {}, {}
+    try:
+        df = pd.read_excel(
+            io.BytesIO(xls_bytes),
+            sheet_name="Преподаватели",
+            header=None,
+            engine="xlrd",
+            dtype=object,
+        )
+    except Exception:
+        return {}, {}
+
+    if df.shape[1] < 2:
+        return {}, {}
+
+    group_pattern = re.compile(rf"(?<!\w){re.escape(group_name)}(?!\w)", re.IGNORECASE)
+    group_subjects_cf = {s.casefold() for s in (group_subjects or [])}
+    group_teachers: dict[str, list[str]] = {}
+    all_teacher_subjects: dict[str, list[str]] = {}
+
+    row_idx = 0
+    while row_idx + 1 < len(df):
+        day_check = df.iat[row_idx + 1, 1]
+        teacher_val = df.iat[row_idx, 1]
+        if (
+            not pd.isna(day_check)
+            and normalize_space(str(day_check)).casefold() == "понедельник"
+            and not pd.isna(teacher_val)
+        ):
+            teacher_name = normalize_space(str(teacher_val))
+            if teacher_name:
+                slots_start = row_idx + 2
+                max_col = min(df.shape[1], 7)
+                t_group_subjs = group_teachers.setdefault(teacher_name, [])
+                t_group_seen = {s.casefold() for s in t_group_subjs}
+                t_all_subjs = all_teacher_subjects.setdefault(teacher_name, [])
+                t_all_seen = {s.casefold() for s in t_all_subjs}
+
+                for slot_idx in range(6):
+                    r0 = slots_start + slot_idx * 4
+                    if r0 >= len(df):
+                        break
+                    for c in range(1, max_col):
+                        for offset in range(3):
+                            rr = r0 + offset
+                            if rr + 1 >= r0 + 4 or rr + 1 >= len(df):
+                                break
+                            cell_top = df.iat[rr, c]
+                            cell_sub = df.iat[rr + 1, c]
+                            if pd.isna(cell_top) or pd.isna(cell_sub):
+                                continue
+                            top_text = normalize_space(str(cell_top))
+                            sub_text = normalize_space(str(cell_sub))
+                            if not top_text or not sub_text:
+                                continue
+                            subjs = extract_subjects_from_lines([sub_text])
+                            if not subjs:
+                                continue
+                            for subj in subjs:
+                                cf = subj.casefold()
+                                if cf not in t_all_seen:
+                                    t_all_seen.add(cf)
+                                    t_all_subjs.append(subj)
+                            if group_pattern.search(top_text):
+                                for subj in subjs:
+                                    cf = subj.casefold()
+                                    if cf not in t_group_seen:
+                                        t_group_seen.add(cf)
+                                        t_group_subjs.append(subj)
+                row_idx += 26
+                continue
+        row_idx += 1
+
+    filtered_group_teachers = {k: v for k, v in group_teachers.items() if v}
+    other_teachers: dict[str, list[str]] = {}
+    for teacher_name, subjs in all_teacher_subjects.items():
+        if teacher_name in filtered_group_teachers or not subjs:
+            continue
+        if len(subjs) == 1 or any(s.casefold() in group_subjects_cf for s in subjs):
+            other_teachers[teacher_name] = subjs
+
+    return filtered_group_teachers, other_teachers
+
+
+def _resolve_teacher_subjects(
+    replacement_text: str,
+    teachers: dict[str, list[str]] | None,
+    other_teachers: dict[str, list[str]] | None = None,
+) -> list[str]:
+    """Match a teacher name in replacement_text against group teachers, then other_teachers."""
+    text = normalize_space(replacement_text)
+    if not text:
+        return []
+
+    candidate_pairs = list(re.finditer(r"([А-ЯЁ][а-яё-]+)\s+([А-ЯЁ])\.\s*([А-ЯЁ])\.?", text))
+    word_tokens = {
+        w.casefold().replace("ё", "е")
+        for w in re.findall(r"[А-ЯЁа-яё-]{3,}", text)
+    }
+
+    for mapping in (teachers or {}, other_teachers or {}):
+        if not mapping:
+            continue
+        parsed = [(_parse_teacher_tokens(k), v) for k, v in mapping.items() if v]
+
+        # 1. Exact surname + initials match
+        for m in candidate_pairs:
+            q_surname = m.group(1).casefold().replace("ё", "е")
+            q_init = (m.group(2) + m.group(3)).casefold().replace("ё", "е")
+            for (t_surname, t_init), subjs in parsed:
+                if t_surname == q_surname and (t_init == q_init or t_init.startswith(q_init[:1])):
+                    return list(subjs)
+
+        # 2. Unambiguous surname match
+        surname_hits: list[list[str]] = []
+        matched_surnames: set[str] = set()
+        for (t_surname, _), subjs in parsed:
+            if t_surname and t_surname in word_tokens:
+                surname_hits.append(list(subjs))
+                matched_surnames.add(t_surname)
+        if len(matched_surnames) == 1 and len(surname_hits) == 1:
+            return surname_hits[0]
+
+    return []
+
+
+def _normalize_replacement_entry(entry: ReplacementEntry | dict[str, Any]) -> dict[str, Any]:
+    if isinstance(entry, ReplacementEntry):
+        return {
+            "pair_nums": list(entry.pair_nums),
+            "scheduled": entry.scheduled,
+            "replacement": entry.replacement,
+            "raw_line": entry.raw_line,
+            "is_cancellation": bool(entry.is_cancellation),
+            "subjects": list(entry.subjects),
+        }
+    return {
+        "pair_nums": [int(n) for n in (entry.get("pair_nums") or []) if isinstance(n, int)],
+        "scheduled": str(entry.get("scheduled") or ""),
+        "replacement": str(entry.get("replacement") or ""),
+        "raw_line": str(entry.get("raw_line") or ""),
+        "is_cancellation": bool(entry.get("is_cancellation")),
+        "subjects": [str(s) for s in (entry.get("subjects") or []) if isinstance(s, str)],
+    }
+
+
+def apply_replacements_to_slots(
+    slots: list[LessonSlot],
+    entries: list[ReplacementEntry | dict[str, Any]],
+    teachers: dict[str, list[str]] | None = None,
+    other_teachers: dict[str, list[str]] | None = None,
+) -> tuple[list[LessonSlot], list[str], list[str]]:
     """
-    Fetch rgkript.ru schedule + replacements for `tomorrow`.
-    Returns dict with keys:
-      - day_name: str
-      - slots: list[LessonSlot]
-      - subjects_tomorrow: list[str]
-      - all_subjects: list[str]
-      - replacement_notes: list[str]
-      - replacement_title: str | None
+    Apply replacement entries onto a day's LessonSlots, resolving teacher names to subjects.
+    Returns (merged_slots, subjects_tomorrow, replacement_notes).
     """
-    schedule_by_day: dict[str, list[LessonSlot]] = {}
-    all_subjects: list[str] = []
-    week_header = ""
+    slots_by_num: dict[int, LessonSlot] = {
+        s.slot_num: LessonSlot(
+            slot_num=s.slot_num,
+            time_str=s.time_str,
+            display=s.display,
+            subjects=list(s.subjects),
+            is_replaced=s.is_replaced,
+            is_cancelled=s.is_cancelled,
+        )
+        for s in slots
+    }
 
-    with ScheduleBrowserSession() as browser_session:
-        html_text = browser_session.fetch_page_html(PAGE_URL)
-        xls_info, pdf_links = parse_schedule_page(html_text)
+    replacement_notes: list[str] = []
+    extra_replacement_subjects: list[str] = []
 
-        if xls_info:
-            xls_bytes = browser_session.fetch_bytes(xls_info["url"])
-            schedule_by_day, all_subjects, week_header = parse_xls_schedule(xls_bytes, group_name)
-        if not schedule_by_day:
-            raise RuntimeError(f"Schedule .xls unavailable or missing group {group_name}")
+    for raw_entry in entries:
+        entry = _normalize_replacement_entry(raw_entry)
+        raw_line = entry["raw_line"]
+        if raw_line:
+            replacement_notes.append(raw_line)
 
-        day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
-        slots_by_num: dict[int, LessonSlot] = {s.slot_num: s for s in slots}
+        repl_text = entry["replacement"]
+        is_cancel = entry["is_cancellation"] or bool(_CANCEL_WORDS_RE.match(normalize_space(repl_text)))
 
-        replacement_notes: list[str] = []
-        replacement_title: str | None = None
-        extra_replacement_subjects: list[str] = []
+        if is_cancel:
+            repl_subjects: list[str] = []
+        else:
+            repl_subjects = (
+                extract_subjects_from_lines(entry["subjects"])
+                or extract_subjects_from_lines([repl_text])
+                or _resolve_teacher_subjects(repl_text, teachers, other_teachers)
+            )
 
-        for pdf_item in pdf_links:
-            title_or_url = f"{pdf_item['title']} {pdf_item['url']}"
-            title_has_any_date = bool(re.search(r"\d{1,2}\.\d{2}\.\d{2,4}", title_or_url))
-            if title_has_any_date and not _text_matches_date(title_or_url, tomorrow):
-                continue
+        if not entry["pair_nums"] and not is_cancel:
+            if repl_subjects:
+                extra_replacement_subjects.extend(repl_subjects)
+            elif repl_text and not _ROOM_ONLY_RE.match(normalize_space(repl_text)):
+                extra_replacement_subjects.append(repl_text)
+            continue
 
-            try:
-                pdf_bytes = browser_session.fetch_bytes(pdf_item["url"])
-            except Exception as exc:
-                print(f"Warning: failed to download PDF {pdf_item['url']} ({exc})", file=sys.stderr)
-                continue
-
-            headers_found, entries = parse_pdf_replacements(pdf_bytes, group_name)
-            header_blob = " ".join([pdf_item["title"], *headers_found])
-            if not _text_matches_date(header_blob, tomorrow):
-                continue
-
-            replacement_title = pdf_item["title"]
-            for entry in entries:
-                replacement_notes.append(entry.raw_line)
-                repl_subjects = [] if entry.is_cancellation else extract_subjects_from_lines([entry.replacement])
-
-                if not entry.pair_nums and not entry.is_cancellation:
-                    extra_replacement_subjects.extend(repl_subjects or [entry.replacement])
-                    continue
-
-                for p_num in entry.pair_nums:
-                    if p_num in slots_by_num:
-                        slot = slots_by_num[p_num]
-                        slot.is_replaced = True
-                        if entry.is_cancellation:
-                            slot.is_cancelled = True
-                            slot.subjects = []
-                            slot.display = f"❌ Отмена ({slot.display})"
+        for p_num in entry["pair_nums"]:
+            if p_num in slots_by_num:
+                slot = slots_by_num[p_num]
+                orig_display = slot.display
+                slot.is_replaced = True
+                if is_cancel:
+                    slot.is_cancelled = True
+                    slot.subjects = []
+                    slot.display = f"❌ Отмена ({orig_display})"
+                else:
+                    slot.is_cancelled = False
+                    if repl_subjects:
+                        slot.subjects = list(repl_subjects)
+                        subj_str = ", ".join(repl_subjects)
+                        if subj_str.casefold() not in repl_text.casefold():
+                            slot.display = f"🔄 {subj_str} — {repl_text} (вместо: {orig_display})"
                         else:
-                            slot.subjects = repl_subjects or [entry.replacement]
-                            slot.display = f"🔄 {entry.replacement} (вместо: {slot.display})"
-                    elif not entry.is_cancellation:
-                        slots_by_num[p_num] = LessonSlot(
-                            slot_num=p_num,
-                            time_str=f"{p_num} пара",
-                            display=f"🔄 {entry.replacement}",
-                            subjects=repl_subjects or [entry.replacement],
-                            is_replaced=True,
-                        )
+                            slot.display = f"🔄 {repl_text} (вместо: {orig_display})"
+                    else:
+                        # Room-only or unresolved replacement: preserve existing slot.subjects.
+                        slot.display = f"🔄 {repl_text} (вместо: {orig_display})"
+            elif not is_cancel:
+                if repl_subjects:
+                    subj_str = ", ".join(repl_subjects)
+                    disp = (
+                        f"🔄 {subj_str} — {repl_text}"
+                        if subj_str.casefold() not in repl_text.casefold()
+                        else f"🔄 {repl_text}"
+                    )
+                    slots_by_num[p_num] = LessonSlot(
+                        slot_num=p_num,
+                        time_str=f"{p_num} пара",
+                        display=disp,
+                        subjects=list(repl_subjects),
+                        is_replaced=True,
+                    )
+                else:
+                    is_room = bool(_ROOM_ONLY_RE.match(normalize_space(repl_text)))
+                    slots_by_num[p_num] = LessonSlot(
+                        slot_num=p_num,
+                        time_str=f"{p_num} пара",
+                        display=f"🔄 {repl_text}",
+                        subjects=[] if is_room or not repl_text else [repl_text],
+                        is_replaced=True,
+                    )
 
     merged_slots = [slots_by_num[k] for k in sorted(slots_by_num)]
     subjects_tomorrow: list[str] = []
@@ -708,6 +959,108 @@ def get_tomorrow_schedule(
             seen_cf.add(cf)
             subjects_tomorrow.append(subj)
 
+    return merged_slots, subjects_tomorrow, replacement_notes
+
+
+def _is_revision_pdf(url: str, title: str) -> bool:
+    blob = f"{url} {title}".lower()
+    return bool(re.search(r"(?:^|[^a-zа-яё])(?:izm|изм|испр)(?:[^a-zа-яё]|$)", blob))
+
+
+def get_tomorrow_schedule(
+    tomorrow: date,
+    group_name: str = DEFAULT_GROUP,
+) -> dict[str, Any]:
+    """
+    Fetch rgkript.ru schedule + replacements for `tomorrow`.
+    Returns dict with keys:
+      - day_name, week_header, slots, subjects_tomorrow, all_subjects,
+        replacement_notes, replacement_title, schedule_by_day, teachers,
+        other_teachers, replacements_by_date.
+    """
+    schedule_by_day: dict[str, list[LessonSlot]] = {}
+    all_subjects: list[str] = []
+    week_header = ""
+    teachers: dict[str, list[str]] = {}
+    other_teachers: dict[str, list[str]] = {}
+
+    with ScheduleBrowserSession() as browser_session:
+        html_text = browser_session.fetch_page_html(PAGE_URL)
+        xls_info, pdf_links = parse_schedule_page(html_text)
+
+        if xls_info:
+            xls_bytes = browser_session.fetch_bytes(xls_info["url"])
+            schedule_by_day, all_subjects, week_header = parse_xls_schedule(xls_bytes, group_name)
+            teachers, other_teachers = parse_xls_teachers(xls_bytes, group_name, all_subjects)
+        if not schedule_by_day:
+            raise RuntimeError(f"Schedule .xls unavailable or missing group {group_name}")
+
+        day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
+
+        matched_entries: list[ReplacementEntry] = []
+        replacement_title: str | None = None
+        sorted_pdfs = sorted(
+            enumerate(pdf_links),
+            key=lambda item: (1 if _is_revision_pdf(item[1]["url"], item[1]["title"]) else 0, item[0]),
+        )
+
+        for _, pdf_item in sorted_pdfs:
+            title_or_url = f"{pdf_item['title']} {pdf_item['url']}"
+            title_has_any_date = bool(re.search(r"\d{1,2}\.\d{2}\.\d{2,4}", title_or_url))
+            if title_has_any_date and not _text_matches_date(title_or_url, tomorrow):
+                continue
+
+            try:
+                pdf_bytes = browser_session.fetch_bytes(pdf_item["url"])
+            except Exception as exc:
+                print(f"Warning: failed to download PDF {pdf_item['url']} ({exc})", file=sys.stderr)
+                continue
+
+            headers_found, entries = parse_pdf_replacements(pdf_bytes, group_name)
+            header_blob = " ".join([pdf_item["title"], *headers_found])
+            if not _text_matches_date(header_blob, tomorrow):
+                continue
+
+            replacement_title = pdf_item["title"]
+            for entry in entries:
+                entry_pairs = set(entry.pair_nums)
+                if entry_pairs:
+                    kept: list[ReplacementEntry] = []
+                    for prev in matched_entries:
+                        prev_pairs = set(prev.pair_nums)
+                        if prev_pairs & entry_pairs:
+                            remaining = [p for p in prev.pair_nums if p not in entry_pairs]
+                            if remaining:
+                                kept.append(
+                                    ReplacementEntry(
+                                        pair_nums=remaining,
+                                        scheduled=prev.scheduled,
+                                        replacement=prev.replacement,
+                                        raw_line=prev.raw_line,
+                                        is_cancellation=prev.is_cancellation,
+                                        subjects=list(prev.subjects),
+                                    )
+                                )
+                        else:
+                            kept.append(prev)
+                    matched_entries = kept
+                matched_entries.append(entry)
+
+    merged_slots, subjects_tomorrow, replacement_notes = apply_replacements_to_slots(
+        slots,
+        matched_entries,
+        teachers=teachers,
+        other_teachers=other_teachers,
+    )
+    replacements_by_date: dict[str, Any] = {}
+    if replacement_title is not None:
+        iso_date = tomorrow.isoformat()
+        replacements_by_date[iso_date] = {
+            "date": iso_date,
+            "title": replacement_title,
+            "entries": [asdict(e) for e in matched_entries],
+        }
+
     return {
         "day_name": day_name,
         "week_header": week_header,
@@ -717,52 +1070,41 @@ def get_tomorrow_schedule(
         "replacement_notes": replacement_notes,
         "replacement_title": replacement_title,
         "schedule_by_day": schedule_by_day,
+        "teachers": teachers,
+        "other_teachers": other_teachers,
+        "replacements_by_date": replacements_by_date,
     }
 
 
-def serialize_schedule_cache(
-    schedule_by_day: dict[str, list[LessonSlot]],
-    week_header: str = "",
-    group_name: str = DEFAULT_GROUP,
-    updated_at: str | None = None,
-) -> dict[str, Any]:
-    """Serialize weekly LessonSlot mapping into a JSON-compatible cache dict."""
-    days_payload: dict[str, list[dict[str, Any]]] = {}
-    for day_name, slots in schedule_by_day.items():
-        days_payload[day_name] = [
-            {
-                "slot_num": int(s.slot_num),
-                "time_str": str(s.time_str),
-                "display": str(s.display),
-                "subjects": [str(subj) for subj in s.subjects],
-            }
-            for s in slots
-        ]
-    return {
-        "group_name": group_name,
-        "week_header": week_header,
-        "updated_at": updated_at or datetime.now().isoformat(timespec="seconds"),
-        "days": days_payload,
-    }
-
-
-def build_schedule_from_cache(
-    cache: dict[str, Any] | None,
-    tomorrow: date,
-    group_name: str = DEFAULT_GROUP,
-    all_subjects: list[str] | None = None,
-) -> dict[str, Any] | None:
-    """Reconstruct tomorrow's schedule info from cached weekly .xls grid."""
-    if not isinstance(cache, dict):
-        return None
-    cached_group = str(cache.get("group_name") or "").strip()
-    if cached_group and normalize_space(cached_group).casefold() != normalize_space(group_name).casefold():
+def fetch_shared_schedule_data(timeout: int = 15) -> dict[str, Any] | None:
+    """Fetch schedule_data.json exported by Shaipalah/college-schedule-bot."""
+    if requests is None:
         return None
 
-    raw_days = cache.get("days")
-    if not isinstance(raw_days, dict) or not raw_days:
-        return None
+    headers: dict[str, str] = {"Accept": "application/vnd.github.raw+json"}
+    gh_token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if gh_token:
+        headers["Authorization"] = f"Bearer {gh_token}"
 
+    for url, req_headers in (
+        (SCHEDULE_BOT_DATA_API_URL, headers),
+        (f"{SCHEDULE_BOT_DATA_RAW_URL}?t={int(time.time())}", {"Cache-Control": "no-cache"}),
+    ):
+        try:
+            resp = requests.get(url, headers=req_headers, timeout=timeout)
+            if resp.status_code != 200:
+                continue
+            payload = resp.json()
+            if isinstance(payload, dict) and isinstance(payload.get("xls"), dict):
+                return payload
+        except Exception as exc:
+            print(f"Warning: failed to fetch shared schedule data from {url}: {exc}", file=sys.stderr)
+    return None
+
+
+def _deserialize_schedule_days(raw_days: Any) -> dict[str, list[LessonSlot]]:
+    if not isinstance(raw_days, dict):
+        return {}
     schedule_by_day: dict[str, list[LessonSlot]] = {}
     for day_name, raw_slots in raw_days.items():
         if not isinstance(raw_slots, list):
@@ -780,28 +1122,160 @@ def build_schedule_from_cache(
                 )
             )
         schedule_by_day[str(day_name)] = parsed_slots
+    return schedule_by_day
 
+
+def build_schedule_from_shared_data(
+    shared_data: dict[str, Any] | None,
+    tomorrow: date,
+    group_name: str = DEFAULT_GROUP,
+) -> dict[str, Any] | None:
+    """Reconstruct tomorrow's schedule + replacements from college-schedule-bot's schedule_data.json."""
+    if not isinstance(shared_data, dict):
+        return None
+    shared_group = str(shared_data.get("group_name") or "").strip()
+    if shared_group and normalize_space(shared_group).casefold() != normalize_space(group_name).casefold():
+        return None
+
+    xls_section = shared_data.get("xls")
+    if not isinstance(xls_section, dict):
+        return None
+
+    schedule_by_day = _deserialize_schedule_days(xls_section.get("days"))
     if not schedule_by_day:
         return None
 
     day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
-    subjects_tomorrow: list[str] = []
-    seen_cf: set[str] = set()
-    for slot in slots:
-        for subj in slot.subjects:
-            cf = subj.casefold()
-            if cf not in seen_cf:
-                seen_cf.add(cf)
-                subjects_tomorrow.append(subj)
+    teachers = xls_section.get("teachers") if isinstance(xls_section.get("teachers"), dict) else {}
+    other_teachers = (
+        xls_section.get("other_teachers") if isinstance(xls_section.get("other_teachers"), dict) else {}
+    )
+    all_subjects = [str(s) for s in (xls_section.get("subjects") or []) if isinstance(s, str)]
+    week_header = str(xls_section.get("week_header") or "")
+
+    iso_date = tomorrow.isoformat()
+    repl_section = shared_data.get("replacements")
+    repl_record = repl_section.get(iso_date) if isinstance(repl_section, dict) else None
+    has_replacements_record = isinstance(repl_record, dict)
+    raw_entries = repl_record.get("entries") if has_replacements_record else []
+    replacement_title = str(repl_record.get("title") or "") or None if has_replacements_record else None
+
+    merged_slots, subjects_tomorrow, replacement_notes = apply_replacements_to_slots(
+        slots,
+        raw_entries if isinstance(raw_entries, list) else [],
+        teachers=teachers,
+        other_teachers=other_teachers,
+    )
+
+    replacements_by_date: dict[str, Any] = {}
+    if has_replacements_record:
+        replacements_by_date[iso_date] = {
+            "date": iso_date,
+            "title": replacement_title,
+            "entries": list(raw_entries) if isinstance(raw_entries, list) else [],
+        }
+
+    return {
+        "day_name": day_name,
+        "week_header": week_header,
+        "slots": merged_slots,
+        "subjects_tomorrow": subjects_tomorrow,
+        "all_subjects": all_subjects,
+        "replacement_notes": replacement_notes,
+        "replacement_title": replacement_title if replacement_notes else None,
+        "schedule_by_day": schedule_by_day,
+        "teachers": teachers,
+        "other_teachers": other_teachers,
+        "replacements_by_date": replacements_by_date,
+        "source": "shared",
+        "shared_updated_at": str(shared_data.get("updated_at") or ""),
+        "has_replacements_record": has_replacements_record,
+    }
+
+
+def serialize_schedule_cache(
+    schedule_by_day: dict[str, list[LessonSlot]],
+    week_header: str = "",
+    group_name: str = DEFAULT_GROUP,
+    updated_at: str | None = None,
+    teachers: dict[str, list[str]] | None = None,
+    other_teachers: dict[str, list[str]] | None = None,
+    replacements: dict[str, Any] | None = None,
+    reference_date: date | None = None,
+) -> dict[str, Any]:
+    """Serialize weekly LessonSlot mapping, teachers, and recent replacements into cache dict."""
+    days_payload: dict[str, list[dict[str, Any]]] = {}
+    for day_name, slots in schedule_by_day.items():
+        days_payload[day_name] = [
+            {
+                "slot_num": int(s.slot_num),
+                "time_str": str(s.time_str),
+                "display": str(s.display),
+                "subjects": [str(subj) for subj in s.subjects],
+            }
+            for s in slots
+        ]
+    payload: dict[str, Any] = {
+        "group_name": group_name,
+        "week_header": week_header,
+        "updated_at": updated_at or datetime.now().isoformat(timespec="seconds"),
+        "days": days_payload,
+    }
+    if teachers:
+        payload["teachers"] = teachers
+    if other_teachers:
+        payload["other_teachers"] = other_teachers
+    if replacements:
+        ref = reference_date or datetime.now().date()
+        cutoff = (ref - timedelta(days=7)).isoformat()
+        pruned = {k: v for k, v in replacements.items() if isinstance(k, str) and k >= cutoff}
+        if pruned:
+            payload["replacements"] = pruned
+    return payload
+
+
+def build_schedule_from_cache(
+    cache: dict[str, Any] | None,
+    tomorrow: date,
+    group_name: str = DEFAULT_GROUP,
+    all_subjects: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Reconstruct tomorrow's schedule info (with cached replacements if any) from local cache."""
+    if not isinstance(cache, dict):
+        return None
+    cached_group = str(cache.get("group_name") or "").strip()
+    if cached_group and normalize_space(cached_group).casefold() != normalize_space(group_name).casefold():
+        return None
+
+    schedule_by_day = _deserialize_schedule_days(cache.get("days"))
+    if not schedule_by_day:
+        return None
+
+    day_name, slots = _find_day_slots(schedule_by_day, tomorrow.weekday())
+    teachers = cache.get("teachers") if isinstance(cache.get("teachers"), dict) else {}
+    other_teachers = cache.get("other_teachers") if isinstance(cache.get("other_teachers"), dict) else {}
+
+    iso_date = tomorrow.isoformat()
+    repl_section = cache.get("replacements")
+    repl_record = repl_section.get(iso_date) if isinstance(repl_section, dict) else None
+    raw_entries = repl_record.get("entries") if isinstance(repl_record, dict) else []
+    replacement_title = str(repl_record.get("title") or "") or None if isinstance(repl_record, dict) else None
+
+    merged_slots, subjects_tomorrow, replacement_notes = apply_replacements_to_slots(
+        slots,
+        raw_entries if isinstance(raw_entries, list) else [],
+        teachers=teachers,
+        other_teachers=other_teachers,
+    )
 
     return {
         "day_name": day_name,
         "week_header": str(cache.get("week_header") or ""),
-        "slots": slots,
+        "slots": merged_slots,
         "subjects_tomorrow": subjects_tomorrow,
         "all_subjects": list(all_subjects or []),
-        "replacement_notes": [],
-        "replacement_title": None,
+        "replacement_notes": replacement_notes,
+        "replacement_title": replacement_title if replacement_notes else None,
         "from_cache": True,
     }
 
