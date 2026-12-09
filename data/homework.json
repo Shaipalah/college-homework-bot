@@ -1,5 +1,5 @@
 {
-  "last_update_id": 216089726,
+  "last_update_id": 216089731,
   "subjects": [
     "Иностранный язык",
     "История России",
@@ -151,6 +151,127 @@
         }
       ],
       "attachments": []
+    },
+    {
+      "id": "7",
+      "subject": "Материаловедение",
+      "text": "КВ Пр6\n1) Опишите принцип действия полупроводникового выпрямительного диода\n2) Опишете принцип действия биполярного транзистора\n3) Опишите принцип действия полевого транзистора\n4) Запишите разновидности корпусов диодов\n5) Запишите разновидности корпусов транзисторов",
+      "status": "active",
+      "created_at": "2026-12-09T19:01:24+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 167,
+          "text": "КВ Пр6\n1) Опишите принцип действия полупроводникового выпрямительного диода\n2) Опишете принцип действия биполярного транзистора\n3) Опишите принцип действия полевого транзистора\n4) Запишите разновидности корпусов диодов\n5) Запишите разновидности корпусов транзисторов",
+          "attachment": null
+        }
+      ],
+      "attachments": []
+    },
+    {
+      "id": "8",
+      "subject": null,
+      "text": "Инженер: кинуть агенту, пересоберет структуры и все заполнит рукописным курсивом",
+      "status": "active",
+      "created_at": "2026-12-09T19:01:24+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 168,
+          "text": "",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAOoaxl4RLUb1PL_hNp4EDUAAZdJWEERAAKKrwACgPjQSIu2x8VAUhEFPQQ",
+            "file_name": "ОП.06 Инженерная графика_compressed.pdf"
+          },
+          "media_group_id": "14374650407302706"
+        },
+        {
+          "message_id": 169,
+          "text": "",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAOpaxl4REW3cL8oSScKTMZuhCal4s8AAouvAAKA-NBIGhr9LGp7pOU9BA",
+            "file_name": "Отсканированные документы_compressed.pdf"
+          },
+          "media_group_id": "14374650407302706"
+        },
+        {
+          "message_id": 170,
+          "text": "Инженер: кинуть агенту, пересоберет структуры и все заполнит рукописным курсивом",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAOqaxl4RKJ4CRWFTKjXlS4AAcMv9Xb8AAKMrwACgPjQSIUbgZZY-1uIPQQ",
+            "file_name": "Отсканированные_документы_2_compressed.pdf"
+          },
+          "media_group_id": "14374650407302706"
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAOoaxl4RLUb1PL_hNp4EDUAAZdJWEERAAKKrwACgPjQSIu2x8VAUhEFPQQ",
+          "file_name": "ОП.06 Инженерная графика_compressed.pdf"
+        },
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAOpaxl4REW3cL8oSScKTMZuhCal4s8AAouvAAKA-NBIGhr9LGp7pOU9BA",
+          "file_name": "Отсканированные документы_compressed.pdf"
+        },
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAOqaxl4RKJ4CRWFTKjXlS4AAcMv9Xb8AAKMrwACgPjQSIUbgZZY-1uIPQQ",
+          "file_name": "Отсканированные_документы_2_compressed.pdf"
+        }
+      ],
+      "pending_choices": [
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура",
+        "Экол. основы при"
+      ]
+    },
+    {
+      "id": "9",
+      "subject": null,
+      "text": "Инженер: сгенерировать схему через ии",
+      "status": "active",
+      "created_at": "2026-12-09T19:01:24+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 171,
+          "text": "Инженер: сгенерировать схему через ии",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAOraxl4mIIllyD4ROgZxAN0HCsy_4IAApGvAAKA-NBIfNAaO0t6XFM9BA",
+            "file_name": "IMG_2534.PNG"
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAOraxl4mIIllyD4ROgZxAN0HCsy_4IAApGvAAKA-NBIfNAaO0t6XFM9BA",
+          "file_name": "IMG_2534.PNG"
+        }
+      ],
+      "pending_choices": [
+        "Иностранный язык",
+        "История России",
+        "Кл.час \"Разговор",
+        "Математические м",
+        "Материаловедение",
+        "Основы электронн",
+        "Теория электриче",
+        "Физкультура",
+        "Экол. основы при"
+      ]
     }
   ],
   "schedule_cache": {
@@ -568,5 +689,9 @@
         "entries": []
       }
     }
+  },
+  "subject_context": {
+    "subject": "Материаловедение",
+    "date": 1796831245
   }
 }
