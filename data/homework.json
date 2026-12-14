@@ -1,5 +1,5 @@
 {
-  "last_update_id": 216089732,
+  "last_update_id": 216089733,
   "subjects": [
     "Инженерная графи",
     "Иностранный язык",
@@ -272,6 +272,32 @@
         "Теория электриче",
         "Физкультура",
         "Экол. основы при"
+      ]
+    },
+    {
+      "id": "10",
+      "subject": "Иностранный язык",
+      "text": "Фото",
+      "status": "active",
+      "created_at": "2026-12-14T23:01:25+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 181,
+          "text": "",
+          "attachment": {
+            "type": "photo",
+            "file_id": "AgACAgIAAxkBAAO1ayBG5jzxbnW3IdxeLh8Hq3DxJiEAAoQvaxt57wFJWcN02kb341wBAAMCAAN5AAM9BA",
+            "file_name": null
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "type": "photo",
+          "file_id": "AgACAgIAAxkBAAO1ayBG5jzxbnW3IdxeLh8Hq3DxJiEAAoQvaxt57wFJWcN02kb341wBAAMCAAN5AAM9BA",
+          "file_name": null
+        }
       ]
     }
   ],
@@ -752,7 +778,7 @@
     }
   },
   "subject_context": {
-    "subject": "Материаловедение",
-    "date": 1796831245
+    "subject": "Иностранный язык",
+    "date": 1797277414
   }
 }
