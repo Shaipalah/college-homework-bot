@@ -1,5 +1,5 @@
 {
-  "last_update_id": 216089733,
+  "last_update_id": 216089737,
   "subjects": [
     "Инженерная графи",
     "Иностранный язык",
@@ -278,9 +278,9 @@
       "id": "10",
       "subject": "Иностранный язык",
       "text": "Фото",
-      "status": "active",
+      "status": "done",
       "created_at": "2026-12-14T23:01:25+03:00",
-      "done_at": null,
+      "done_at": "2026-12-16T14:01:31+03:00",
       "parts": [
         {
           "message_id": 181,
@@ -297,6 +297,48 @@
           "type": "photo",
           "file_id": "AgACAgIAAxkBAAO1ayBG5jzxbnW3IdxeLh8Hq3DxJiEAAoQvaxt57wFJWcN02kb341wBAAMCAAN5AAM9BA",
           "file_name": null
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "subject": "Инженерная графи",
+      "text": "IMG_2592.JPG, IMG_2598.PNG",
+      "status": "active",
+      "created_at": "2026-12-16T14:01:31+03:00",
+      "done_at": null,
+      "parts": [
+        {
+          "message_id": 187,
+          "text": "",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAO7ayJsvfgY4ISw7FqbcztGTu4GcdkAAkGtAALQGRhJPEM4_rNM4zM9BA",
+            "file_name": "IMG_2592.JPG"
+          },
+          "media_group_id": "14379345389409626"
+        },
+        {
+          "message_id": 188,
+          "text": "",
+          "attachment": {
+            "type": "document",
+            "file_id": "BQACAgIAAxkBAAO8ayJsvUtNc6dJxzSrNnl_enOBz7cAAkKtAALQGRhJub7cN0_YCEE9BA",
+            "file_name": "IMG_2598.PNG"
+          },
+          "media_group_id": "14379345389409626"
+        }
+      ],
+      "attachments": [
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAO7ayJsvfgY4ISw7FqbcztGTu4GcdkAAkGtAALQGRhJPEM4_rNM4zM9BA",
+          "file_name": "IMG_2592.JPG"
+        },
+        {
+          "type": "document",
+          "file_id": "BQACAgIAAxkBAAO8ayJsvUtNc6dJxzSrNnl_enOBz7cAAkKtAALQGRhJub7cN0_YCEE9BA",
+          "file_name": "IMG_2598.PNG"
         }
       ]
     }
@@ -773,7 +815,7 @@
     }
   },
   "subject_context": {
-    "subject": "Иностранный язык",
-    "date": 1797277414
+    "subject": "Инженерная графи",
+    "date": 1797418149
   }
 }
