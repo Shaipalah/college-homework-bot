@@ -75,8 +75,10 @@ _TEACHER_ONLY_RE = re.compile(
 )
 _TEACHER_WITH_ROOM_RE = re.compile(
     r"^[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ]\.[А-ЯЁ]\.?)"
-    r"(?:\s*[,/]\s*[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ]\.[А-ЯЁ]\.?))*"
-    r"(?:\s+(?:а\.?\s*[\w./-]+|каб\.?\s*[\w./-]+|ауд\.?\s*[\w./-]+|с/з|а/к\s*\d+|\d{2,3}[а-яА-Я]?))*$",
+    r"(?:\s*(?:[,/]|\s)\s*[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ]\.[А-ЯЁ]\.?))*"
+    r"(?:\s*\([^)]{1,40}\))?"
+    r"(?:\s+(?:а\.?\s*[\w./-]+|каб\.?\s*[\w./-]+|ауд\.?\s*[\w./-]+|с/з|а/к\s*\d+|\d{2,3}[а-яА-Я]?))*"
+    r"(?:\s*\([^)]{1,40}\))?$",
     re.IGNORECASE,
 )
 _ROOM_ONLY_RE = re.compile(
@@ -967,6 +969,64 @@ def _is_revision_pdf(url: str, title: str) -> bool:
     return bool(re.search(r"(?:^|[^a-zа-яё])(?:izm|изм|испр)(?:[^a-zа-яё]|$)", blob))
 
 
+def _extract_iso_date(text: str) -> date | None:
+    m_full = re.search(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)", text)
+    if m_full:
+        d, m, y = int(m_full.group(1)), int(m_full.group(2)), int(m_full.group(3))
+        try:
+            return date(y, m, d)
+        except ValueError:
+            return None
+    m_short = re.search(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{2})(?!\d)", text)
+    if m_short:
+        d, m, y2 = int(m_short.group(1)), int(m_short.group(2)), int(m_short.group(3))
+        try:
+            return date(2000 + y2, m, d)
+        except ValueError:
+            return None
+    return None
+
+
+def _build_stale_xls_fallback_url(xls_url: str, xls_title: str) -> str | None:
+    """If the heading date is newer than the date in the .xls URL, build the expected updated URL."""
+    title_date = _extract_iso_date(xls_title)
+    url_date = _extract_iso_date(xls_url)
+    if title_date is None or url_date is None or title_date <= url_date:
+        return None
+    old_full = url_date.strftime("%d.%m.%Y")
+    new_full = title_date.strftime("%d.%m.%Y")
+    parsed = urlparse(xls_url)
+    if old_full not in parsed.path:
+        return None
+    new_path = parsed.path.replace(old_full, new_full, 1)
+    old_ym = f"/{url_date.year}/{url_date.month:02d}/"
+    new_ym = f"/{title_date.year}/{title_date.month:02d}/"
+    if old_ym in new_path and new_ym != old_ym:
+        new_path = new_path.replace(old_ym, new_ym, 1)
+    new_path = re.sub(r"/{2,}", "/", new_path)
+    return parsed._replace(path=new_path).geturl()
+
+
+def _download_xls_with_fallback(browser_session: ScheduleBrowserSession, xls_info: dict[str, str]) -> bytes:
+    xls_url = xls_info["url"]
+    fallback_url = _build_stale_xls_fallback_url(xls_url, xls_info.get("title") or "")
+    if fallback_url:
+        try:
+            candidate_bytes = browser_session.fetch_bytes(fallback_url)
+            if candidate_bytes:
+                print(
+                    f"Detected stale XLS link ({xls_url}); using newer file matching title: {fallback_url}",
+                    file=sys.stderr,
+                )
+                return candidate_bytes
+        except Exception as exc:
+            print(
+                f"Info: newer XLS probe {fallback_url} unavailable ({exc}); falling back to linked URL.",
+                file=sys.stderr,
+            )
+    return browser_session.fetch_bytes(xls_url)
+
+
 def get_tomorrow_schedule(
     tomorrow: date,
     group_name: str = DEFAULT_GROUP,
@@ -989,7 +1049,7 @@ def get_tomorrow_schedule(
         xls_info, pdf_links = parse_schedule_page(html_text)
 
         if xls_info:
-            xls_bytes = browser_session.fetch_bytes(xls_info["url"])
+            xls_bytes = _download_xls_with_fallback(browser_session, xls_info)
             schedule_by_day, all_subjects, week_header = parse_xls_schedule(xls_bytes, group_name)
             teachers, other_teachers = parse_xls_teachers(xls_bytes, group_name, all_subjects)
         if not schedule_by_day:
@@ -1287,6 +1347,6 @@ def fetch_subjects_only(group_name: str = DEFAULT_GROUP) -> list[str]:
         xls_info, _ = parse_schedule_page(html_text)
         if not xls_info:
             return []
-        xls_bytes = browser_session.fetch_bytes(xls_info["url"])
+        xls_bytes = _download_xls_with_fallback(browser_session, xls_info)
     _, subjects, _ = parse_xls_schedule(xls_bytes, group_name)
     return subjects
