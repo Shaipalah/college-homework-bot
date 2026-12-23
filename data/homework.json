@@ -1,5 +1,5 @@
 {
-  "last_update_id": 216089737,
+  "last_update_id": 216089738,
   "subjects": [
     "Инженерная графи",
     "История России",
@@ -302,9 +302,9 @@
       "id": "11",
       "subject": "Инженерная графи",
       "text": "IMG_2592.JPG, IMG_2598.PNG",
-      "status": "active",
+      "status": "done",
       "created_at": "2026-12-16T14:01:31+03:00",
-      "done_at": null,
+      "done_at": "2026-12-23T22:01:32+03:00",
       "parts": [
         {
           "message_id": 187,
