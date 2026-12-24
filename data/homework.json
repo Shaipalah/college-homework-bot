@@ -1,5 +1,5 @@
 {
-  "last_update_id": 216089739,
+  "last_update_id": 216089741,
   "subjects": [
     "Инженерная графи",
     "История России",
@@ -171,9 +171,9 @@
       "id": "8",
       "subject": null,
       "text": "Инженер: кинуть агенту, пересоберет структуры и все заполнит рукописным курсивом",
-      "status": "active",
+      "status": "done",
       "created_at": "2026-12-09T19:01:24+03:00",
-      "done_at": null,
+      "done_at": "2026-12-24T14:01:32+03:00",
       "parts": [
         {
           "message_id": 168,
@@ -222,26 +222,15 @@
           "file_id": "BQACAgIAAxkBAAOqaxl4RKJ4CRWFTKjXlS4AAcMv9Xb8AAKMrwACgPjQSIUbgZZY-1uIPQQ",
           "file_name": "Отсканированные_документы_2_compressed.pdf"
         }
-      ],
-      "pending_choices": [
-        "Иностранный язык",
-        "История России",
-        "Кл.час \"Разговор",
-        "Математические м",
-        "Материаловедение",
-        "Основы электронн",
-        "Теория электриче",
-        "Физкультура",
-        "Экол. основы при"
       ]
     },
     {
       "id": "9",
       "subject": null,
       "text": "Инженер: сгенерировать схему через ии",
-      "status": "active",
+      "status": "done",
       "created_at": "2026-12-09T19:01:24+03:00",
-      "done_at": null,
+      "done_at": "2026-12-24T14:01:32+03:00",
       "parts": [
         {
           "message_id": 171,
@@ -259,17 +248,6 @@
           "file_id": "BQACAgIAAxkBAAOraxl4mIIllyD4ROgZxAN0HCsy_4IAApGvAAKA-NBIfNAaO0t6XFM9BA",
           "file_name": "IMG_2534.PNG"
         }
-      ],
-      "pending_choices": [
-        "Иностранный язык",
-        "История России",
-        "Кл.час \"Разговор",
-        "Математические м",
-        "Материаловедение",
-        "Основы электронн",
-        "Теория электриче",
-        "Физкультура",
-        "Экол. основы при"
       ]
     },
     {
