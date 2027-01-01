@@ -322,7 +322,7 @@
   "schedule_cache": {
     "group_name": "ТЭТ-22",
     "week_header": "учебных занятий на 1 семестр 2026 - 2027 уч.года с 22.120.26 (верхняя неделя)",
-    "updated_at": "2026-12-30T15:51:19",
+    "updated_at": "2027-01-01T15:48:57",
     "days": {
       "Понедельник": [
         {
@@ -730,52 +730,6 @@
       ]
     },
     "replacements": {
-      "2026-12-25": {
-        "date": "2026-12-25",
-        "title": "ЗАМЕНЫ на 25.12.2026 г.",
-        "entries": [
-          {
-            "pair_nums": [
-              1
-            ],
-            "scheduled": "Дополнительно",
-            "replacement": "Шибаева Н.А. 134",
-            "raw_line": "1п: Дополнительно → Шибаева Н.А. 134",
-            "is_cancellation": false,
-            "subjects": []
-          },
-          {
-            "pair_nums": [
-              2
-            ],
-            "scheduled": "Шибаева Н.А.",
-            "replacement": "Килафян А.В. 220",
-            "raw_line": "2п: Шибаева Н.А. → Килафян А.В. 220",
-            "is_cancellation": false,
-            "subjects": []
-          },
-          {
-            "pair_nums": [
-              3
-            ],
-            "scheduled": "Георгиевская Е.Е.",
-            "replacement": "Дудина Л.Д. 234",
-            "raw_line": "3п: Георгиевская Е.Е. → Дудина Л.Д. 234",
-            "is_cancellation": false,
-            "subjects": []
-          },
-          {
-            "pair_nums": [
-              4
-            ],
-            "scheduled": "Килафян А.В.",
-            "replacement": "Георгиевская Е.Е. 118",
-            "raw_line": "4п: Килафян А.В. → Георгиевская Е.Е. 118",
-            "is_cancellation": false,
-            "subjects": []
-          }
-        ]
-      },
       "2026-12-28": {
         "date": "2026-12-28",
         "title": "ЗАМЕНЫ на 28.12.2026 г.",
